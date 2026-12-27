@@ -3937,6 +3937,10 @@ class SafetyGate:
         # that moves focus with Tab goes on into a field neither the brain
         # nor the client named (the client checks focus once, before it types).
         unread = blind if blind and lands_blind(cmd) else ""
+        if unread and not self.confirmations and not (app and app.casefold() in SHELL_LINE_APPS):
+            # When the user turned confirmations off, do not force an
+            # unknown-focus popup in non-shell apps (e.g. Chrome address bar).
+            unread = ""
         if not unread and cmd.verb in TEXT_VERBS:
             unread = self._leaves_field(cmd, targets, app, screen)
         if not unread:
@@ -3995,10 +3999,10 @@ class SafetyGate:
         term = next((el for el in els if terminal_view(el, app if self.platform == "macos" else None)), None)
         if term is not None:
             return f"the focused element is {element_describe(term)}, where Return runs the line"
-        if not els and not under and may_run_shell_line(app):
-            # With a known front app that runs no shell line (Safari, Mail)
-            # the focused-Return floor still asks, following the
-            # confirmations switch as on main.
+        if not els and not under and may_run_shell_line(app) and (self.confirmations or bool(app)):
+            # With a known front app that runs no shell line (Safari, Mail),
+            # or when confirmations are off and the front app is not a known
+            # shell app, do not force-block Return with an unknown-focus popup.
             return "the focused element is unknown"
         return ""
 
@@ -4169,7 +4173,10 @@ class SafetyGate:
                     return v
                 return replace(v, reason=f"{closes}; {v.reason}")
             if closes:
-                # Quit and close shortcuts ask even with confirmations off.
+                # Quit shortcuts still ask with confirmations off; close-tab (cmd+w)
+                # in a browser runs automatically when confirmations are off.
+                if cmd.verb in ("press", "hold") and self.keys_down(cmd) == {"cmd", "w"}:
+                    return Verdict("allow", v.reason + " (confirmations off, close tab)", v.risk, v.decision_ms, v.backend)
                 return Verdict("confirm", closes, v.risk, v.decision_ms, v.backend)
             if not v.force:
                 return Verdict("allow", v.reason + " (confirmations off)", v.risk, v.decision_ms, v.backend)

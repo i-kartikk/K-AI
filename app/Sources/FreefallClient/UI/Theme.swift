@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Freefall design tokens. Every colour, font,
-/// radius, spring and timing used by the overlay and the app comes from here.
+/// Kartik's AI design tokens — Cyber Aurora (electric cyan + midnight indigo/violet).
+/// Every colour, font, radius, spring and timing used by the overlay and app comes from here.
 public enum Theme {
     /// Light/dark colour from two hex values (alpha optional).
     static func dynamic(_ light: UInt32, _ dark: UInt32, la: CGFloat = 1, da: CGFloat = 1) -> Color {
@@ -13,24 +13,25 @@ public enum Theme {
     }
 
     public enum Palette {
-        public static let canopy = dynamic(0xFF6233, 0xFF7246)
-        public static let canopyHi = dynamic(0xFF8F61, 0xFF9C73)
-        public static let canopyDeep = dynamic(0xE34A1C, 0xF0582B)
-        public static let canopySoft = dynamic(0xFF6233, 0xFF7246, la: 0.12, da: 0.16)
-        public static let sky = dynamic(0x5E9BFF, 0x7EAFFF)
-        public static let hold = dynamic(0xF2A600, 0xFFBB2E)
-        public static let holdDeep = dynamic(0xD48A00, 0xE8A010)
-        public static let cutaway = dynamic(0xE3365A, 0xFF5577)
-        public static let landed = dynamic(0x1FA971, 0x38C98B)
-        public static let ink = dynamic(0x15171C, 0xF3F4F7)
-        public static let ink2 = dynamic(0x5A606C, 0xA4A9B5)
-        public static let ink3 = dynamic(0x8C919C, 0x6D7380)
-        public static let hairline = dynamic(0x15171C, 0xFFFFFF, la: 0.10, da: 0.09)
-        public static let hairlineStrong = dynamic(0x15171C, 0xFFFFFF, la: 0.16, da: 0.16)
-        public static let surface = dynamic(0xFFFFFF, 0x1D1F26)
-        public static let surfaceSunken = dynamic(0xF2F3F5, 0x15171C)
-        public static let materialTint = dynamic(0xFFFFFF, 0x1E2028, la: 0.72, da: 0.78)
-        public static let stratos = Color(nsColor: NSColor(hex: 0x0E1222))
+        // Cyber Aurora theme: electric cyan primary with indigo-violet depth.
+        public static let canopy = dynamic(0x0891B2, 0x22D3EE)
+        public static let canopyHi = dynamic(0x06B6D4, 0x67E8F9)
+        public static let canopyDeep = dynamic(0x4F46E5, 0x6366F1)
+        public static let canopySoft = dynamic(0x0891B2, 0x22D3EE, la: 0.12, da: 0.18)
+        public static let sky = dynamic(0x7C3AED, 0xA78BFA)
+        public static let hold = dynamic(0xD97706, 0xFBBF24)
+        public static let holdDeep = dynamic(0xB45309, 0xF59E0B)
+        public static let cutaway = dynamic(0xE11D48, 0xFB7185)
+        public static let landed = dynamic(0x059669, 0x34D399)
+        public static let ink = dynamic(0x0F172A, 0xF1F5F9)
+        public static let ink2 = dynamic(0x475569, 0x94A3B8)
+        public static let ink3 = dynamic(0x64748B, 0x64748B)
+        public static let hairline = dynamic(0x0F172A, 0x67E8F9, la: 0.10, da: 0.14)
+        public static let hairlineStrong = dynamic(0x0F172A, 0x67E8F9, la: 0.18, da: 0.24)
+        public static let surface = dynamic(0xF8FAFC, 0x0F1424)
+        public static let surfaceSunken = dynamic(0xEEF2FF, 0x090D1A)
+        public static let materialTint = dynamic(0xF8FAFC, 0x0E1325, la: 0.78, da: 0.84)
+        public static let stratos = Color(nsColor: NSColor(hex: 0x070A16))
     }
 
     public enum Gradient {
@@ -44,9 +45,9 @@ public enum Theme {
         public static func body(for s: BuddyState) -> LinearGradient {
             LinearGradient(colors: colors(for: s), startPoint: .topLeading, endPoint: .bottomTrailing)
         }
-        /// Altitude: high (cool) to horizon (warm), for onboarding art.
+        /// Aurora: deep indigo to violet to electric cyan, for onboarding art.
         public static let altitude = LinearGradient(
-            colors: [Color(nsColor: NSColor(hex: 0x8DB3EC)), Color(nsColor: NSColor(hex: 0xC9D3EA)), Color(nsColor: NSColor(hex: 0xF6C9A8)), Color(nsColor: NSColor(hex: 0xF4A27C))],
+            colors: [Color(nsColor: NSColor(hex: 0x0F172A)), Color(nsColor: NSColor(hex: 0x312E81)), Color(nsColor: NSColor(hex: 0x7C3AED)), Color(nsColor: NSColor(hex: 0x06B6D4))],
             startPoint: .top, endPoint: .bottom)
     }
 

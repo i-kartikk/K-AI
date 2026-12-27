@@ -116,7 +116,7 @@ public final class UserInputTap {
         guard isEnabled(t) else {
             stop()
             CFMachPortInvalidate(t)
-            error = "macOS keeps the input tap disabled (grant Input Monitoring to this copy of Freefall, then reopen it)"
+            error = "macOS keeps the input tap disabled (grant Input Monitoring to this copy of Kartik's AI, then reopen it)"
             return false
         }
         error = nil

@@ -61,7 +61,7 @@ def test_a_fan_after_speech_ends_the_utterance():
 def test_silence_still_ends_after_the_hangover():
     events = boundaries(silence(0.3) + tone(1.0) + silence(1.5))
     assert [k for k, _ in events] == ["start", "end"]
-    assert 1.3 + 0.48 <= events[1][1] <= 1.3 + 0.56
+    assert 1.3 + 0.83 <= events[1][1] <= 1.3 + 0.92
 
 
 def syllables(seconds, amp=8000.0):

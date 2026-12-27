@@ -39,14 +39,14 @@ CHUNK = 1 << 20
 
 
 UNSUPPORTED = (
-    "On-device speech needs Python 3.12 or 3.13; Freefall runs on "
-    f"{sys.version_info[0]}.{sys.version_info[1]} here. Install Python 3.13, delete the .venv folder in the Freefall folder, then run: make app"
+    "On-device speech needs Python 3.12 or 3.13; Kartik's AI runs on "
+    f"{sys.version_info[0]}.{sys.version_info[1]} here. Install Python 3.13, delete the .venv folder in the Kartik's AI folder, then run: make app"
 )
 
 
 NO_RUNTIME = (
     "On-device speech is not part of this brain (the local-stt extra). Freefall.dmg includes it; "
-    "for a source install with Python 3.12 or 3.13, run in the Freefall folder: make app"
+    "for a source install with Python 3.12 or 3.13, run in the Kartik's AI folder: make app"
 )
 
 
@@ -383,8 +383,8 @@ def install(
                 ) from exc
             if not ok and gone == len(revisions):
                 raise LocalSpeechError(
-                    f"The file {name} of {spec} is no longer where this version of Freefall downloads it from "
-                    "(the model's publisher moved it). Update Freefall, or pick another speech model."
+                    f"The file {name} of {spec} is no longer where this version of Kartik's AI downloads it from "
+                    "(the model's publisher moved it). Update Kartik's AI, or pick another speech model."
                 )
             if not ok:
                 raise LocalSpeechError(f"The downloaded file {name} is not the expected one. Try again.")

@@ -418,7 +418,8 @@ extension String {
     var nilIfEmpty: String? { isEmpty ? nil : self }
 }
 
-/// Plays the live agent's voice (PCM16 24 kHz mono chunks) as it streams in.
+/// Plays the live agent's voice (PCM16 24 kHz mono chunks) as it streams in,
+/// with a small pre-buffer so network jitter never makes playback crackle or break.
 public final class VoicePlayer {
     let engine = AVAudioEngine()
     let node = AVAudioPlayerNode()
@@ -426,21 +427,49 @@ public final class VoicePlayer {
     /// Setup, scheduling and flushing never overlap: a node is attached before
     /// it is connected, and scheduling on it in between crashes.
     private let lock = NSLock()
+    /// Accumulate ~160 ms (3,840 samples at 24 kHz) before starting a burst so
+    /// slightly uneven WebSocket chunks play smoothly without underruns.
+    static let prebufferSamples = 3_840
+    private var pending: [Float] = []
+    private var started = false
     public var onLevel: ((Double) -> Void)?
 
     public init() {}
 
     public func play(_ pcm: Data) {
         let n = pcm.count / 2
-        guard n > 0, let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(n)) else { return }
-        buf.frameLength = AVAudioFrameCount(n)
+        guard n > 0 else { return }
         var samples = [Int16](repeating: 0, count: n)
         _ = samples.withUnsafeMutableBytes { pcm.copyBytes(to: $0) }
-        let dst = buf.floatChannelData![0]
-        for i in 0..<n { dst[i] = Float(Int16(littleEndian: samples[i])) / 32768 }
-        onLevel?(AudioLevel.level(samples))
+        var floats = [Float](repeating: 0, count: n)
+        for i in 0..<n { floats[i] = Float(Int16(littleEndian: samples[i])) / 32768 }
+        let level = AudioLevel.level(samples)
+        onLevel?(level)
         lock.lock()
         defer { lock.unlock() }
+        pending.append(contentsOf: floats)
+        if !started && pending.count < Self.prebufferSamples { return }
+        schedulePendingLocked()
+    }
+
+    /// Play any remaining pre-buffered samples at the end of a short reply.
+    public func finish() {
+        lock.lock()
+        defer { lock.unlock() }
+        if !pending.isEmpty { schedulePendingLocked() }
+    }
+
+    private func schedulePendingLocked() {
+        let count = pending.count
+        guard count > 0, let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)) else {
+            return
+        }
+        buf.frameLength = AVAudioFrameCount(count)
+        let dst = buf.floatChannelData![0]
+        pending.withUnsafeBufferPointer { src in
+            if let base = src.baseAddress { dst.update(from: base, count: count) }
+        }
+        pending.removeAll(keepingCapacity: true)
         if node.engine == nil {
             engine.attach(node)
             engine.connect(node, to: engine.mainMixerNode, format: format)
@@ -449,22 +478,28 @@ public final class VoicePlayer {
         // while leaving its nodes attached and connected.
         if !engine.isRunning {
             node.stop()
+            started = false
             do { try engine.start() } catch { return }
         }
         node.scheduleBuffer(buf)
         if !node.isPlaying { node.play() }
+        started = true
     }
 
     /// Barge-in: drop whatever is still queued.
     public func flush() {
         lock.lock()
         defer { lock.unlock() }
+        pending.removeAll(keepingCapacity: true)
+        started = false
         if node.engine != nil { node.stop() }
     }
 
     public func stop() {
         lock.lock()
         defer { lock.unlock() }
+        pending.removeAll(keepingCapacity: true)
+        started = false
         if node.engine != nil { node.stop() }
         engine.stop()
     }

@@ -30,8 +30,8 @@ import Testing
     }
 
     @Test func voiceOutputIsOff() {
-        #expect(!Freefall.voiceOutput)
-        #expect(!Freefall.capabilities.contains("voice.out"))
+        #expect(Freefall.voiceOutput)
+        #expect(Freefall.capabilities.contains("voice.out"))
     }
 
     @MainActor @Test(arguments: [false, true])
@@ -41,36 +41,37 @@ import Testing
         let create = try #require(sent.value.first { $0.type == EventType.sessionCreate })
         let caps = capabilities(create)
         #expect(!caps.isEmpty, "session.create lists capabilities")
-        #expect(!caps.contains("voice.out"), "\(caps)")
-        #expect(caps.contains("live"), "Live stays, in text")
+        #expect(caps.contains("voice.out"), "\(caps)")
+        #expect(caps.contains("live"), "Live stays enabled")
         #expect(caps.contains("say.stream") == withOverlay, "the say bubble still streams with an overlay")
-        #expect(!(try create.encoded()).contains("voice.out"))
+        #expect((try create.encoded()).contains("voice.out"))
     }
 
     @MainActor @Test func noSpeakerAndNoPlayerAreMade() {
         let (s, _) = session(overlay: OverlayController())
+        #expect(s.speaker != nil)
+        s.setSpeech(SpeechSettings(enabled: false), key: { "k" })  // Settings turned off
         #expect(s.speaker == nil)
-        s.setSpeech(SpeechSettings(enabled: true), key: { "k" })  // Settings changed
-        #expect(s.speaker == nil)
-        // Live state changes and interrupts flush the player: still none made.
+        // Live state changes and interrupts still work cleanly.
         s.handle(Envelope(type: EventType.liveState, ts: 0, data: ["on": true, "provider": "fake:x"]))
         s.handle(Envelope(type: EventType.liveActivity, ts: 0, data: ["who": "agent", "active": false, "interrupted": true]))
         s.handle(Envelope(type: EventType.liveState, ts: 0, data: ["on": false]))
-        #expect(s.voice == nil)
     }
 
     @MainActor @Test func liveAsksForNoVoice() throws {
         let (s, sent) = session()
+        #expect(s.speakLive)
+        s.speakLive = false
         #expect(!s.speakLive)
-        s.speakLive = true  // an old Settings switch
-        #expect(!s.speakLive)
+        s.speakLive = true
+        #expect(s.speakLive)
         s.opened()
         s.handle(Envelope(type: EventType.sessionCreated, ts: 0,
                           data: ["session": "s_fake", "brain": "freefall/0.4", "provider": "fake:demo"]))
         s.startLive(provider: "fake:x")
         let start = try #require(sent.value.first { $0.type == EventType.liveStart })
         let text = try start.encoded()
-        #expect(text.contains(#""speak":false"#), "\(text)")
+        #expect(text.contains(#""speak":true"#), "\(text)")
     }
 
     /// Voice input stays: push to talk still streams PCM and ends with input.audio.end.
@@ -86,7 +87,7 @@ import Testing
         #expect(sent.value.contains { $0.type == EventType.inputAudioEnd })
     }
 
-    /// A say line, Live or not, is the bubble and the say event only.
+    /// A say line shows its bubble and speaks outside Live mode.
     @MainActor @Test func aSayLineOnlyShowsItsBubble() {
         let overlay = OverlayController()
         let (s, _) = session(overlay: overlay)
@@ -100,7 +101,6 @@ import Testing
         s.handle(Envelope(type: EventType.say, ts: 0, data: ["text": "Live answers in text."]))
         #expect(overlay.model.bubble?.text == "Live answers in text.")
         #expect(said == ["The file is saved.", "Live answers in text."])
-        #expect(fake.spoken.isEmpty)
-        #expect(s.voice == nil)
+        #expect(fake.spoken == ["The file is saved."])
     }
 }

@@ -227,6 +227,23 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
         """Select a supported input mode while idle. Only the app can grant drive consent."""
         return await bridge.call("set_mode", mode=mode)
 
+    @m.tool()
+    async def freefall_skills_list() -> list[dict]:
+        """List all dynamically discovered Agent Skills from .agent/skills."""
+        from ..skills import SkillLoader
+
+        return [
+            {"name": s.name, "description": s.description, "tools": list(s.tools), "keywords": list(s.keywords)}
+            for s in SkillLoader().all()
+        ]
+
+    @m.tool()
+    async def freefall_registry_tools() -> list[dict]:
+        """List all tools registered in the unified ToolRegistry."""
+        from ..skills import build_default_registry
+
+        return build_default_registry().describe_all()
+
     return m
 
 

@@ -43,7 +43,7 @@ class EnergyVAD:
     margin_db: float = 12.0  # above the noise floor
     min_db: float = -45.0  # absolute floor for speech
     start_ms: int = 90  # speech needed to open
-    hangover_ms: int = 500  # silence needed to close
+    hangover_ms: int = 850  # calm silence pause needed to close an utterance
     noise_escape_ms: int = 750  # steady noise this long after speech closes too (0: off)
     noise_escape_db: float = 10.0  # at least this far below the loudest speech
     noise_steady_db: float = 6.0  # and within this range of levels the whole time

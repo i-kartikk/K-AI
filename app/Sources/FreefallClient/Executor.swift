@@ -127,7 +127,7 @@ public final class Executor {
                            windowServer: pid_t? = WindowServerProcess.pid,
                            dock: (pid: pid_t, displays: [CGRect], bar: [CGRect]?)? = nil) -> [StackedWindow] {
         var out = ownTakingClicks.map {
-            StackedWindow(x: Double($0.minX), y: Double($0.minY), w: Double($0.width), h: Double($0.height), isTarget: false, owner: "Freefall")
+            StackedWindow(x: Double($0.minX), y: Double($0.minY), w: Double($0.width), h: Double($0.height), isTarget: false, owner: "Kartik's AI")
         }
         for w in info {
             guard let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
@@ -180,9 +180,9 @@ public final class Executor {
         }
         return nil
     }
-    static let ownWindowPoint = "a Freefall window is at that point; nothing was posted"
-    static let ownWindowKeys = "Freefall is the app in front, so keys would go to it; nothing was posted"
-    static let ownBoxKeys = "the Freefall command box has the keyboard, so keys would go to it; nothing was posted"
+    static let ownWindowPoint = "a Kartik's AI window is at that point; nothing was posted"
+    static let ownWindowKeys = "Kartik's AI is the app in front, so keys would go to it; nothing was posted"
+    static let ownBoxKeys = "the Kartik's AI command box has the keyboard, so keys would go to it; nothing was posted"
     /// The command box, a non-activating panel, is the key window: keys go
     /// to it though another app is in front. Replaceable in tests.
     public var commandBoxHasKeyboard: () -> Bool = { CommandBoxKeyboard.shared.held }
@@ -458,7 +458,7 @@ public final class Executor {
                 }
                 // Freefall's own pill is over the point: it yields within a frame or two.
                 let deadline = Date().addingTimeInterval(pillWait)
-                while CaptureSource.offTarget(planned, stack: stack, pointer: pointerLocation())?.blocker?.owner == "Freefall",
+                while CaptureSource.offTarget(planned, stack: stack, pointer: pointerLocation())?.blocker?.owner == "Kartik's AI",
                       Date() < deadline {
                     usleep(10_000)
                     stack = windowStack() ?? []
@@ -595,7 +595,7 @@ public final class Executor {
         // Never Freefall itself (a shared app named Freefall, a pid it was told).
         if pid == ownPID {
             return ExecOutcome(ok: false, error: "stale_target", via: "none",
-                               observed: ["detail": "the events would go to Freefall itself; nothing was posted"])
+                               observed: ["detail": "the events would go to Kartik's AI itself; nothing was posted"])
         }
         if !held.isEmpty && lastPID != pid {
             releaseAll()

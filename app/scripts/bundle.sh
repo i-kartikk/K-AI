@@ -98,11 +98,23 @@ sign() {
   if [ -n "$SIGN_KC" ]; then codesign --keychain "$SIGN_KC" "$@"; else codesign "$@"; fi
 }
 
-echo "==> swift build -c $CONFIG (FreefallApp, FixtureApp, freefall-client)"
-swift build -c "$CONFIG" --product FreefallApp
-swift build -c "$CONFIG" --product FixtureApp
-swift build -c "$CONFIG" --product freefall-client
-BIN="$(swift build -c "$CONFIG" --show-bin-path)"
+# On macOS 27 Command Line Tools (Swift 6.4+), the default `swiftbuild` engine
+# fails with "Unknown error parsing property list"; use the native build system.
+BUILD_SYS=""
+if swift build --help 2>/dev/null | grep -q -- '--build-system' \
+  && [ "$(xcode-select -p 2>/dev/null)" = "/Library/Developer/CommandLineTools" ]; then
+  BUILD_SYS="--build-system native"
+fi
+
+echo "==> swift build $BUILD_SYS -c $CONFIG (FreefallApp, FixtureApp, freefall-client)"
+# shellcheck disable=SC2086
+swift build $BUILD_SYS -c "$CONFIG" --product FreefallApp
+# shellcheck disable=SC2086
+swift build $BUILD_SYS -c "$CONFIG" --product FixtureApp
+# shellcheck disable=SC2086
+swift build $BUILD_SYS -c "$CONFIG" --product freefall-client
+# shellcheck disable=SC2086
+BIN="$(swift build $BUILD_SYS -c "$CONFIG" --show-bin-path)"
 
 make_app() {
   name="$1"; exe="$2"; plist="$3"; ents="$4"; icon="${5:-}"

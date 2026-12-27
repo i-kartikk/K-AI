@@ -29,10 +29,10 @@ public struct SpeechSettings: Equatable, Sendable {
     /// On-device: an AVSpeechSynthesisVoice identifier (nil = the system
     /// voice for the user's language). Cloud: an OpenAI voice name.
     public var voice: String?
-    /// 0...1, 0.5 is normal speed.
-    public var rate: Double = 0.5
+    /// 0...1, 0.45 is a calm, clear speaking pace.
+    public var rate: Double = 0.45
 
-    public init(enabled: Bool = false, engine: Engine = .system, voice: String? = nil, rate: Double = 0.5) {
+    public init(enabled: Bool = false, engine: Engine = .system, voice: String? = nil, rate: Double = 0.45) {
         self.enabled = enabled
         self.engine = engine
         self.voice = voice

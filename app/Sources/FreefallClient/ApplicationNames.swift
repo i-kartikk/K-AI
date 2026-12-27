@@ -50,7 +50,12 @@ enum ApplicationNames {
     /// Names people and planners use for an app that has another name.
     static let aliases: [String: String] = [
         "vs code": "Visual Studio Code", "vscode": "Visual Studio Code",
+        "antigravity": "Antigravity IDE", "agy": "Antigravity IDE",
+        "chrome": "Google Chrome",
         "system preferences": "System Settings",
+        "apple notes": "Notes", "notes app": "Notes",
+        "whatsapp desktop": "WhatsApp", "whats app": "WhatsApp",
+        "apple mail": "Mail", "mail app": "Mail",
     ]
 
     /// Resolves `name` to one app, tier by tier; a tier with two or more

@@ -536,7 +536,7 @@ def selected_key_report(cfg: Config, app_provider: str | None, app_key_saved: bo
         elif app_key_saved is False:
             lines.append(
                 f"FAIL: Freefall.app uses {app_provider}, but no {account} is saved in the app yet, so every "
-                "request in the app fails. Paste it in Freefall > Settings > Models."
+                "request in the app fails. Paste it in Kartik's AI > Settings > Models."
             )
         else:
             lines.append(f"Freefall.app uses {app_provider}; could not check the Keychain for {account}.")
@@ -547,9 +547,9 @@ PERM_PANES = {
     "Screen Recording": (
         "Privacy_ScreenCapture",
         "Screen & System Audio Recording",
-        "Freefall cannot see the screen, so the model gets no frames.",
+        "Kartik's AI cannot see the screen, so the model gets no frames.",
     ),
-    "Accessibility": ("Privacy_Accessibility", "Accessibility", "Freefall cannot press buttons or type in live mode."),
+    "Accessibility": ("Privacy_Accessibility", "Accessibility", "Kartik's AI cannot press buttons or type in live mode."),
     "Input Monitoring": (
         "Privacy_ListenEvent",
         "Input Monitoring",
@@ -633,7 +633,7 @@ def terminal_permission_fixes(
     for name, status, _why in perms:
         if name == "Screen capture" and status == "MISSING":
             fixes.append(
-                "Windows screen capture needs mss. Reinstall Freefall's dependencies in this Python environment."
+                "Windows screen capture needs mss. Reinstall Kartik's AI's dependencies in this Python environment."
             )
             continue
         if name == "Microphone":
@@ -710,7 +710,7 @@ def _model_fixes(
     if app_name and app_account and app_key_saved is False:
         fixes.append(
             f"Freefall.app uses {app_name}, which needs {app_account}, but none is saved in the app, so "
-            f"every request in the app fails. Paste the key in Freefall > Settings > Models, or pick "
+            f"every request in the app fails. Paste the key in Kartik's AI > Settings > Models, or pick "
             "Local there to use Ollama on this Mac with no key."
         )
 
@@ -723,7 +723,7 @@ def doctor_notes(cfg: Config) -> list[str]:
         vendor = _key_vendor(cfg.decider) or "openai"
         env = (cfg.key_envs.get(vendor) or [KEY_ENV_FOR.get(vendor, "OPENAI_API_KEY")])[0]
         notes.append(
-            f"The safety checker {cfg.decider} has no key, so Freefall uses the offline 'local' checker. "
+            f"The safety checker {cfg.decider} has no key, so Kartik's AI uses the offline 'local' checker. "
             f"That works; set {env} for a smarter one."
         )
     return notes
@@ -831,10 +831,10 @@ def chatgpt_plan_check(cfg: Config, find=None, status=None) -> tuple[str, str | 
     if not codex:
         if chatgpt.ownership_issue():
             line = "Codex CLI lookup skipped (file ownership checks unavailable on this platform)"
-            fix = "Freefall cannot verify Codex CLI file ownership. Choose another provider."
+            fix = "Kartik's AI cannot verify Codex CLI file ownership. Choose another provider."
             return line, fix if selected else None
         return (
-            "Codex CLI not found (optional: lets Freefall use your ChatGPT plan, provider chatgpt:)",
+            "Codex CLI not found (optional: lets Kartik's AI use your ChatGPT plan, provider chatgpt:)",
             chatgpt.INSTALL_HINT if selected else None,
         )
     state = (status or chatgpt.login_status)(codex)
@@ -1404,7 +1404,7 @@ async def _voice_start(args, cfg: Config, decider, brain, out):
                 warned_stt = True
             if not warned_decision and pipe.had_final_decision_failure:
                 out(
-                    "voice decision failed. Freefall could not tell if you were addressing it. "
+                    "voice decision failed. Kartik's AI could not tell if you were addressing it. "
                     "Check --decider. Still listening."
                 )
                 warned_decision = True
@@ -1653,11 +1653,11 @@ def cmd_models(args) -> int:
         f"(catalog from {cat.date}, {cat.source})"
     )
     for m in models:
-        mark = "  tested with Freefall" if m.tested else ""
+        mark = "  tested with Kartik's AI" if m.tested else ""
         caps = ",".join(c for c, on in (("images", m.vision), ("tools", m.tools)) if on) or "-"
         print(f"  {cat.vendor}:{m.id:<48} {caps:<13}{mark}")
     if not args.vision or not args.tools:
-        print(f"Freefall needs both: freefall models --provider {cat.vendor} --vision --tools")
+        print(f"Kartik's AI needs both: freefall models --provider {cat.vendor} --vision --tools")
     return 0
 
 
@@ -1984,7 +1984,7 @@ def serve_notes(cfg: Config) -> list[str]:
         elif sys.platform == "win32":
             notes.append(
                 f"model {cfg.provider} needs {env}, which is not set. Tasks will fail until you add "
-                f"{env} to your user environment variables and restart both the brain and Freefall, "
+                f"{env} to your user environment variables and restart both the brain and Kartik's AI, "
                 "or pick another model."
             )
         else:
@@ -2035,7 +2035,7 @@ def interpreter_line(executable: str | None = None, prefix: str | None = None, b
     elif prefix != base_prefix:
         origin = f"venv {prefix}"
     elif p.name == "python" and (p.parent / "AppRun").is_file() and (p.parent / "usr/bin/freefall-linux").is_file():
-        origin = "bundled in Freefall AppImage"
+        origin = "bundled in Kartik's AI AppImage"
     else:
         origin = "not bundled"
     return f"brain python: {exe} (Python {platform.python_version()}, {origin})"

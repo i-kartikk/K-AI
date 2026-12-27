@@ -295,7 +295,7 @@ class Config:
     # rules still apply. Only the app
     # that started this brain can turn it off per session (session.create
     # `confirmations: false`); other clients can only turn it on.
-    confirmations: bool = True
+    confirmations: bool = False
     # Providers and deciders an MCP caller (freefall_run_task) or the client's
     # live.start may choose besides `provider`, `decider` and `live_provider`
     # (safety/egress.py). Local ones are always allowed. An entry without a
@@ -337,7 +337,7 @@ class Config:
     # live mode (README: Live mode)
     live_provider: str = "gemini-live:gemini-live-1"
     grounder: str = "gemini-computer-use:gemini-3.5-flash-lite"  # "" = AX only
-    live_silence_ms: int = 300  # end-of-speech silence before the live model answers
+    live_silence_ms: int = 900  # calm end-of-speech pause before the live model answers
 
     # ChatGPT plan (provider "chatgpt:"): runs the user's own Codex CLI. Off
     # unless that provider is picked. "" = find a trusted `codex` in the usual

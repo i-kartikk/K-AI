@@ -16,14 +16,22 @@ import re
 # Keep it short: each entry is a name people say for the site itself.
 SITES = {
     "youtube": "https://youtube.com",
+    "google": "https://google.com",
     "github": "https://github.com",
     "gmail": "https://mail.google.com",
     "google drive": "https://drive.google.com",
     "google docs": "https://docs.google.com",
     "google maps": "https://maps.google.com",
+    "chatgpt": "https://chatgpt.com",
+    "gemini": "https://gemini.google.com",
+    "whatsapp web": "https://web.whatsapp.com",
+    "notion": "https://notion.so",
     "wikipedia": "https://wikipedia.org",
     "reddit": "https://reddit.com",
     "linkedin": "https://linkedin.com",
+    "instagram": "https://instagram.com",
+    "x": "https://x.com",
+    "twitter": "https://x.com",
 }
 
 _LEAD = re.compile(r"^(?:the\s+)")

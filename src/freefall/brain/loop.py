@@ -3232,6 +3232,7 @@ class Brain:
                 self._stop_on_refused(cmd, f"{cmd.verb}: sent, no acknowledgement (it may have run)")
             else:
                 self.feedback.append(f"{cmd.as_written} failed: {res.error}")
+                self._record_lesson(cmd.as_written, res.error)
                 self._stop_on_refused(cmd, f"{cmd.verb} failed: {res.error}")
         self._finish_timing(timing)
 
@@ -3534,6 +3535,8 @@ class Brain:
             elements=table.lines(self.space) if table else None,
             elements_truncated=bool(table and table.truncated),
             elements_app=table.app if table else None,
+            browser_dom=self._read_browser_dom(table.app if table else None),
+            learned_lessons=self._learned_lessons(table.app if table else None),
             guide=self.cfg.guide,
             app_notes=self.app_notes.for_app(self.notes_app(), windows=resolve_platform(self.cfg.platform) == "windows")
             if self.app_notes
@@ -4358,7 +4361,7 @@ class Brain:
                     return v
                 allowed.add(commit)
                 self._commits_allowed = allowed
-                reason = f"{TASK_COMMIT_ASK}{commit}. Allow Freefall to do it?"
+                reason = f"{TASK_COMMIT_ASK}{commit}. Allow Kartik's AI to do it?"
                 self.print(f"  {cmd.raw}: no element table, asking about the task: {reason}")
                 return Verdict("confirm", reason, v.risk, v.decision_ms, v.backend)
             in_app = any(isinstance(a, str) and (CHAT_APPS.search(a) or is_browser(a)) for a in apps)
@@ -4938,6 +4941,33 @@ class Brain:
         except Exception:
             return None
         return bundles.pop() if len(bundles) == 1 and None not in bundles else None
+
+    def _read_browser_dom(self, table_app: str | None) -> str:
+        """Read the active Chrome/Safari page's interactive HTML/DOM elements when live."""
+        if self.cfg.dry_run:
+            return ""
+        from ..capture.browser_dom import read_browser_dom
+
+        return read_browser_dom(table_app or self.notes_app())
+
+    def _learned_lessons(self, table_app: str | None) -> list[str]:
+        """Return inherited core desktop-agent skills + learned rules for this app."""
+        if self.cfg.dry_run:
+            return []
+        from ..learning import lessons_for_app
+
+        return lessons_for_app(table_app or self.notes_app())
+
+    def _record_lesson(self, line: str, error: str) -> None:
+        """Persist a failed step so Kartik's AI avoids repeating it."""
+        if self.cfg.dry_run or not error:
+            return
+        try:
+            from ..learning import record_failure
+
+            record_failure(self.notes_app(), line, error)
+        except Exception:
+            pass
 
     def notes_app(self) -> str | None:
         """The app whose notes this turn may see (None: no notes)."""

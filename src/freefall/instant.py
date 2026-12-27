@@ -63,7 +63,10 @@ _OPEN_NAME = re.compile(r"^[\w .'&+~/-]+$")
 _CLIENT_FOLDERS = frozenset(
     "home|home folder|desktop|documents|downloads|pictures|music|movies|public|applications".split("|")
 )
-_POLITE = re.compile(r"^(?:please\s+|hey\s+freefall[,\s]+|freefall[,\s]+|can you\s+|could you\s+)+", re.I)
+_POLITE = re.compile(
+    r"^(?:please\s+|hey\s+(?:kartik(?:'s)?\s+ai|freefall|case[\s-]+ai)[,\s]+|(?:kartik(?:'s)?\s+ai|freefall|case[\s-]+ai)[,\s]+|can you\s+|could you\s+)+",
+    re.I,
+)
 # For trailing words (also app, folder and key below), match only the last
 # separator and strip the rest. On a miss, \s+ retries at every space in a run.
 _PLEASE_SUFFIX = re.compile(r"\splease[.!]*$", re.I)
@@ -108,6 +111,8 @@ _SHORTCUT_PHRASES = {
         r"|(?:recarga|recargar|actualiza|actualizar)(?:\s+(?:la|esta)\s+p[aá]gina)?"
     ),
     "new_tab": r"(?:open\s+)?(?:a\s+)?new\s+tab|(?:abr[ea]\s+)?(?:una\s+)?nueva\s+pesta[nñ]a",
+    "close_tab": r"close\s+(?:this\s+|the\s+|current\s+)?tab",
+    "reopen_tab": r"(?:reopen|restore)\s+(?:the\s+|last\s+)?(?:closed\s+)?tab",
     "undo": r"undo(?:\s+(?:that|it|this))?|deshac(?:er|e)(?:\s+eso)?",
 }
 _SHORTCUT = re.compile("^(?:" + "|".join(f"(?P<{name}>{rx})" for name, rx in _SHORTCUT_PHRASES.items()) + ")$", re.I)
@@ -116,7 +121,7 @@ _SHORTCUT = re.compile("^(?:" + "|".join(f"(?P<{name}>{rx})" for name, rx in _SH
 # in Mail, cmd+f finds in the source, not on a page. They run locally only
 # when the app input goes to is a known browser; anywhere else (or when the
 # brain does not know the app) the phrase goes to the model. Undo is global.
-BROWSER_ONLY = frozenset({"find", "back", "forward", "reload", "new_tab"})
+BROWSER_ONLY = frozenset({"find", "back", "forward", "reload", "new_tab", "close_tab", "reopen_tab"})
 # Browser app names as the clients report them (macOS localizedName, the
 # Windows and Linux target's name), lowercased, without ".exe".
 _BROWSER_NAMES = frozenset(
@@ -169,6 +174,10 @@ def _shortcut_keys(name: str, platform: str | None) -> tuple[str, ...]:
         return ("cmd", "[") if mac else ("alt", "left")
     if name == "forward":
         return ("cmd", "]") if mac else ("alt", "right")
+    if name == "close_tab":
+        return ("cmd" if mac else "control", "w")
+    if name == "reopen_tab":
+        return ("cmd" if mac else "control", "shift", "t")
     key = {"find": "f", "reload": "r", "new_tab": "t", "undo": "z"}[name]
     return ("cmd" if mac else "control", key)
 
@@ -279,7 +288,7 @@ def match(
     request = _POLITE.sub("", text.strip())
     if please := _PLEASE_SUFFIX.search(request):
         request = request[: please.start()].rstrip().removesuffix(",")
-    if match_open := re.fullmatch(r"open\s+(.+)", request, re.I):
+    if match_open := re.fullmatch(r"(?:open|go\s+to|navigate\s+to)\s+(.+)", request, re.I):
         rest = match_open[1]
         quoted = _quoted(rest)
         if quoted is not None or not any(c.isspace() for c in rest):
@@ -342,6 +351,12 @@ def match(
         if not body or len(body) > MAX_TYPE_CHARS or "\n" in body or not body.isprintable():
             return None
         return Intent("type", text=body)
+
+    if nav := re.fullmatch(r"(?:go|navigate)\s+to\s+(.+)", s, re.I):
+        from .open_sites import site_for
+
+        if site_for(nav[1]) is not None:
+            verb, rest = "open", nav[1].strip()
 
     if verb == "open" and rest:
         name = _open_name(rest)

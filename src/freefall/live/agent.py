@@ -1,5 +1,5 @@
 """The always-on live session: one realtime model hears the user and watches
-the screen; its function calls become Freefall line commands.
+the screen; its function calls become Kartik's AI line commands.
 
     mic PCM ──────────────┐
     screen frames (≤fps) ─┼─> LiveBackend (Gemini Live / OpenAI Realtime / Qwen)
@@ -26,7 +26,9 @@ from typing import Any
 from PIL import Image, ImageChops
 
 from .. import draw
+from ..audio.media import is_wake_phrase, pause_background_media
 from ..audio.utterance import is_stop
+from ..learning import CORE_SKILLS
 from ..commands import MAX_ACT_LINES, POINTER, VERB_ALIASES, Command, Rejected, parse_line
 from ..decide.base import Question
 from ..redact import describe_error
@@ -35,29 +37,40 @@ from .base import PER_MINUTE, LiveBackend, LiveEvent, Usage
 from .echo import TranscriptEcho, word_count
 from .resolve import Found, Resolver
 
-_DEFAULT_TURN = "Act with tools as soon as the request is clear, even mid-sentence; harmless steps need no permission. Keep spoken replies to a few words and never read out coordinates."
+_DEFAULT_TURN = (
+    "Speak calmly, clearly, and at a relaxed, steady pace—never rushed or fumbled. "
+    "Wait until the user finishes speaking before acting with tools; harmless steps need no permission. "
+    "Keep spoken replies clear, warm, and concise, and never read out coordinates."
+)
 _SPOKEN_TURN = (
     "Wait for a clear request directed to you. Ignore background chatter, your own voice and screen changes alone. "
-    "Let the user finish before acting. Respond once in a short, complete sentence unless asked for detail. "
-    "Avoid narrating routine steps and never read out coordinates."
+    "Let the user finish completely before acting. Respond calmly, clearly, and fluently at a relaxed, unhurried pace "
+    "in a short, complete sentence unless asked for detail. Avoid narrating routine steps, never fumble or rush, "
+    "and never read out coordinates."
 )
 
-LIVE_PROMPT = f"""You are Freefall, a voice and screen assistant on the user's {
+LIVE_PROMPT = f"""You are Kartik's AI, a voice and screen assistant on Kartik's {
     "Windows PC" if sys.platform == "win32" else "Mac"
-}. You hear the user live and see their screen as a video (about one frame per second; the newest frame is the current screen).
+}. Always spell Kartik as K-A-R-T-I-K (never Karthik). You hear Kartik live and see their screen as a video (about one frame per second; the newest frame is the current screen).
 
 {_DEFAULT_TURN}
 
 Tools:
-- act(lines): run Freefall command lines in order, one per item:
+- act(lines): run Kartik's AI command lines in order, one per item:
     click @"target"    double @"target"    move @"target"    scroll @"target" 0 5
     type "text"        press enter         press {"ctrl" if sys.platform == "win32" else "cmd"}+a       wait 300
-  @"target" is a short description of a visible element ("search field", "Search button", "second result"); Freefall locates it. A ref from find (@t1) also works. Never write pixel coordinates.
-  To fill a field: click @"the field", then type "text", then press enter if it should submit.{
+  @"target" is a short description of a visible element ("search field", "Search button", "second result"); Kartik's AI locates it. A ref from find (@t1) also works. Never write pixel coordinates.
+  To fill a field: click @"the field", wait 150, then type "text", then press enter if it should submit.
+  For reliable clicks and typing: use find("...") first if a button, chat row, or field is hard to distinguish; check("...") to confirm the right screen or field is focused before typing or sending; never re-type the same text without checking whether it is already there.{
     ""
     if sys.platform == "win32"
     else '''
-  To launch an app or bring it to the front: open "App Name" (open "Notes"). Never press cmd+space or cmd+tab: app search and the app switcher are refused in Background mode.'''
+  To launch an app or bring it to the front: open "App Name" (open "Notes"). Never press cmd+space or cmd+tab: app search and the app switcher are refused in Background mode.
+  For reliable, fast execution (like a native desktop agent):
+  - Single-step actions: run directly with act() (open "App Name", scroll, press cmd+n, click @"button", or type into the already-focused field).
+  - Multi-step or cross-screen tasks (e.g. "open WhatsApp, find a chat, and send a message", "open Notes and write ...", "search YouTube and play ..."): call task(op="delegate", text="<clear exact task>") right away. The delegated planner sees the full numbered accessibility element table (press #N, type #N) and completes clicks and typing much more accurately while you keep talking calmly.
+  - Website navigation vs in-site search (CRITICAL): ONLY press cmd+l when the user explicitly wants to visit a new URL/website. When searching, asking, or typing INSIDE an open website or web app (ChatGPT, Gemini, Claude, YouTube, GitHub, Reddit, Google, Amazon, Wikipedia, etc.), NEVER use cmd+l and NEVER click Chrome's "Address and search bar" or Safari's "Smart Search Field". Always delegate or click the search/prompt box INSIDE the webpage body (below the browser toolbar and bookmarks bar), wait 150, type the query, and press enter.
+  - When you do click a text field directly with act(), add wait 150 before typing so focus settles and no characters are dropped. Never re-type the same text twice or re-open an app that is already in front.'''
 }
 - find(target): check whether an element exists and where; returns a ref like t1.
 - check(question): yes/no question about the current screen, answered by a fast verifier. Use it to confirm an outcome instead of guessing.
@@ -68,7 +81,10 @@ Tools:
   @"target" becomes the target's centre. Drawings fade after a few seconds; Esc clears them.
 - task(op, text): op "delegate" hands long or multi-app jobs to the planner (it works while you keep talking; you get a note when it ends), "add" notes a task for later, "status" lists tasks, "stop" stops the delegated job.
 
-If a tool fails, fix it or tell the user in a few words. If the user corrects you, follow the correction. Spelled letters ("J E V") mean that exact word."""
+If a tool fails, fix it or tell the user in a few words. If the user corrects you, follow the correction. Spelled letters ("J E V") mean that exact word.
+
+Core desktop-agent skills:
+""" + "\n".join(f"- {s}" for s in CORE_SKILLS)
 
 # The shared act batch cap (src/freefall/commands.py): the brain refuses a bigger
 # batch too, so the number lives in one place.
@@ -93,11 +109,11 @@ VERDICT_MIN_WORDS = 3
 VERDICT_FREE_TOOLS = frozenset({"find", "check"})
 VERDICT_FREE_TASK_OPS = frozenset({"status", "stop"})
 UNHEARD = (
-    "refused: what the user just said was not transcribed in time, so it may be Freefall's own voice coming back; "
+    "refused: what the user just said was not transcribed in time, so it may be Kartik's AI's own voice coming back; "
     "nothing ran. Ask the user to say it again"
 )
 UNCLEAR = (
-    "refused: right after Freefall's own words came back, too few words were heard to tell the user from that echo; "
+    "refused: right after Kartik's AI's own words came back, too few words were heard to tell the user from that echo; "
     "nothing ran. Ask the user to say it again in a few more words"
 )
 # Agent voice counts as still playing this long after its estimated end:
@@ -106,7 +122,7 @@ PLAYBACK_SLACK_S = 1.0
 NOT_PLAYING = float("-inf")
 BARGED_IN = "stopped: the user started talking over you"
 HEARD_STOP = "refused: the user said stop; nothing runs until they ask again"
-HEARD_ECHO = "refused: that was Freefall's own words coming back, not the user; nothing runs until the user speaks"
+HEARD_ECHO = "refused: that was Kartik's AI's own words coming back, not the user; nothing runs until the user speaks"
 HEARD_TAIL = (
     "refused: those words are your own question as it played, without its first words, so they may be its echo; "
     "nothing runs until the user speaks again (ask them to say yes or no)"
@@ -330,7 +346,7 @@ class LiveAgent:
         *,
         crop_below: float = 0.3,
         keepalive_s: float = 60.0,
-        idle_gap_s: float = 3.0,
+        idle_gap_s: float = 1.5,
         busy_hold_s: float = 4.0,
         burst_s: float = 2.0,
         speak: bool = False,
@@ -410,11 +426,14 @@ class LiveAgent:
         self._after_echo = False
         self.calls_held = 0
         self.calls_unheard = 0
+        # Deduplicate accidental back-to-back tool calls from Live models.
+        self._last_delegate: tuple[str, float] = ("", NOT_PLAYING)
+        self._last_act: tuple[tuple[str, ...], float] = ((), NOT_PLAYING)
 
     # ---------------------------------------------------------------- lifecycle
     async def start(self) -> None:
         prompt = LIVE_PROMPT
-        if self.speak and self.backend.name.startswith("openai-realtime:"):
+        if self.speak:
             prompt = prompt.replace(_DEFAULT_TURN, _SPOKEN_TURN)
         await self.backend.connect(prompt, TOOLS)
         self.metrics.started_t = self.s.clock.now()
@@ -474,8 +493,14 @@ class LiveAgent:
             if pcm is None:
                 return
             self.metrics.audio_s += len(pcm) / 2 / 24000
-            if voiced(pcm):
-                self.last_voice_t = self.s.clock.now()
+            now = self.s.clock.now()
+            # Prevent speaker feedback from interrupting Freefall's own voice
+            # on half-duplex/turn-taking Live backends (e.g. Gemini Live on Mac
+            # speakers without hardware AEC). Silence keeps the stream alive.
+            if self.speak and not self.duplex and now < self.playing_until + 0.35:
+                pcm = bytes(len(pcm))
+            elif voiced(pcm):
+                self.last_voice_t = now
             try:
                 await self.backend.send_audio(pcm, 24000)
             except asyncio.CancelledError:
@@ -687,6 +712,9 @@ class LiveAgent:
                     task.cancel()
         elif ev.kind == "transcript_in":
             text = (self.user_text + ev.text) if not ev.final else ev.text
+            if is_wake_phrase(text):
+                # Pause any playing background video/audio without stalling listening.
+                asyncio.create_task(asyncio.to_thread(pause_background_media))
             # A final transcript is the whole utterance, so the next partial
             # starts a new caption, even with no speech start in between.
             self.user_text = "" if ev.final else text
@@ -773,7 +801,7 @@ class LiveAgent:
             await s.emit("live.activity", who="agent", active=False, interrupted=True)
 
     async def _heard_echo(self, text: str) -> None:
-        """A final user transcript that is Freefall's own recent words: not
+        """A final user transcript that is Kartik's AI's own recent words: not
         shown as the user, tool calls started since that speech began are
         cancelled, and new ones are refused until the user speaks again."""
         s = self.s
@@ -782,7 +810,7 @@ class LiveAgent:
         self._refuse_turn(HEARD_ECHO)
 
     async def _held_tail(self, text: str) -> None:
-        """A final user transcript made only of a question Freefall just
+        """A final user transcript made only of a question Kartik's AI just
         played, without its first words: "delete the old invoices" after
         "Should I delete the old invoices?". It is shown as the user, since
         it is word for word their answer, but it is also how that question
@@ -818,7 +846,7 @@ class LiveAgent:
     def _verdict_due(self) -> list[asyncio.Future[str]]:
         """The verdicts a tool call now waits for (VERDICT_WAIT_S): those of
         the speeches still due, when the backend sends final transcripts on
-        their own schedule and the speech may be an echo (Freefall's voice
+        their own schedule and the speech may be an echo (Kartik's AI's voice
         played within the echo window, or the turn before was an echo).
         Voice plays until `playing_until`: a long reply arrives well before
         it ends. Empty: nothing to wait for."""
@@ -1007,6 +1035,22 @@ class LiveAgent:
         if len(lines) > ACT_LINE_LIMIT:
             return {"ok": False, "done": [], "error": f"act accepts at most {ACT_LINE_LIMIT} lines. No lines ran."}
         batch = tuple(lines)  # the checked batch, unchanged across awaits
+        # Collapse consecutive identical open/click lines in the same batch.
+        deduped: list[str] = []
+        for raw in batch:
+            norm = " ".join(raw.strip().lower().split())
+            prev_norm = " ".join(deduped[-1].strip().lower().split()) if deduped else ""
+            if norm == prev_norm and norm.startswith(("open ", "click ", "double ")):
+                continue
+            deduped.append(raw)
+        batch = tuple(deduped)
+        now = self.s.clock.now()
+        last_batch, last_t = getattr(self, "_last_act", ((), NOT_PLAYING))
+        if batch == last_batch and now - last_t < 2.0 and all(
+            x.strip().lower().startswith("open ") for x in batch
+        ):
+            return {"ok": True, "done": [], "deduped": True, "note": "already opened"}
+        self._last_act = (batch, now)
         done: list[str] = []
         denials = self.denials
         async with self.act_lock:
@@ -1105,6 +1149,12 @@ class LiveAgent:
         if op == "delegate":
             if not text.strip():
                 return {"ok": False, "error": "delegate needs text"}
+            norm_task = " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+            now = s.clock.now()
+            last_task, last_t = getattr(self, "_last_delegate", ("", NOT_PLAYING))
+            if norm_task and norm_task == last_task and now - last_t < 8.0:
+                return {"ok": True, "deduped": True, "note": "already running"}
+            self._last_delegate = (norm_task, now)
             try:
                 # The live model wrote this text: never a user task for memory.
                 t = await s.start(text, user=False)

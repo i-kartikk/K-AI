@@ -616,7 +616,7 @@ final class AppState: ObservableObject {
             d.set(true, forKey: "providerPickedForMe")
         }
         driveConsent = d.bool(forKey: "driveConsent")
-        confirmRisky = d.object(forKey: "confirmRisky") as? Bool ?? true
+        confirmRisky = d.object(forKey: "confirmRisky") as? Bool ?? false
         let storedCountdown = d.object(forKey: "countdown") as? Int ?? 3
         countdown = min(10, max(1, storedCountdown))
         showBuddy = d.object(forKey: "showBuddy") as? Bool ?? true
@@ -637,13 +637,13 @@ final class AppState: ObservableObject {
         updateDaily = d.bool(forKey: "updateDailyCheck")  // off unless turned on
         voiceLocal = d.bool(forKey: "voiceLocal")
         voiceLanguage = d.string(forKey: "voiceLanguage") ?? ""
-        // Answers are written on screen; speaking them is opt-in (off until turned on).
-        // Without voice output a saved "on" from an earlier version is ignored.
-        voiceOn = Freefall.voiceOutput && (d.object(forKey: "voiceOn") as? Bool ?? false)
+        // Interactive voice companion: spoken replies are enabled by default
+        // when voiceOutput is on, and can be toggled off in Settings > Voice.
+        voiceOn = Freefall.voiceOutput && (d.object(forKey: "voiceOn") as? Bool ?? true)
         voiceEngine = SpeechSettings.Engine(rawValue: d.string(forKey: "voiceEngine") ?? "") ?? .system  // cloud is opt-in
         voiceName = d.string(forKey: "voiceName") ?? ""
-        voiceRate = d.object(forKey: "voiceRate") as? Double ?? 0.5
-        pointerTolerance = PointerTolerance(rawValue: d.string(forKey: "pointerTolerance") ?? "") ?? .standard
+        voiceRate = d.object(forKey: "voiceRate") as? Double ?? 0.45
+        pointerTolerance = PointerTolerance(rawValue: d.string(forKey: "pointerTolerance") ?? "") ?? .assistive
         // Only the app's own store reads and writes the task history file: a
         // test's AppState never touches the user's history (public #1445).
         persistsHistory = store === AppState.store
@@ -983,7 +983,7 @@ final class AppState: ObservableObject {
         if firstLook, !OnboardingFlow.firstLookAllowed(autoStartBrain: autoStartBrain, brainURL: url.absoluteString,
                                                        sessionOpen: false) {
             status = .off
-            failPending("The first look needs Freefall to start its own brain on this Mac (Settings > Brain).")
+            failPending("The first look needs Kartik's AI to start its own brain on this Mac (Settings > Brain).")
             return
         }
         status = .connecting
@@ -1380,8 +1380,8 @@ final class AppState: ObservableObject {
     /// (another app kept it), so typing would go to that app: say so.
     func keyboardMissed() {
         SessionLog.write("command box open without the keyboard (another app kept it)")
-        notify(CompanionNotice(short: "Typing is not reaching Freefall",
-                               full: "The app in front kept the keyboard. Click the Freefall box, then type."),
+        notify(CompanionNotice(short: "Typing is not reaching Kartik's AI",
+                               full: "The app in front kept the keyboard. Click the Kartik's AI box, then type."),
                state: .error)
     }
 
@@ -1998,7 +1998,7 @@ enum HistoryStore {
     /// Off for `--self-test`: its dry run never reads or joins the user's history.
     static var enabled = true
     static var url: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Freefall")
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Kartik's AI")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("history.json")
     }

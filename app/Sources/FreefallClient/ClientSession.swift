@@ -144,7 +144,9 @@ public final class ClientSession {
     private var planning = false
     private var takeoverPending = false
     var acceptsTakeover: Bool {
-        config.interruptsOnInput && !takeoverPending && !stopped &&
+        // Trackpad/pointer/key activity must never interrupt work in the Live
+        // section; Esc twice and the Stop button always remain active.
+        live == nil && config.interruptsOnInput && !takeoverPending && !stopped &&
             (planning || busy || !executor.held.isEmpty)
     }
     var capturer: ScreenCapturer?
@@ -479,7 +481,7 @@ public final class ClientSession {
         return true
     }
 
-    public static let unverifiedBrain = "Another program is answering on the brain's port and could not prove it is the brain Freefall started. Nothing was sent to it."
+    public static let unverifiedBrain = "Another program is answering on the brain's port and could not prove it is the brain Kartik's AI started. Nothing was sent to it."
 
     /// A capturer for this session. A restart (Private mode retry) continues
     /// the numbering: the brain refuses a frame whose seq is not above the
@@ -675,7 +677,7 @@ public final class ClientSession {
         let message: String
         if !permitted {
             message = "Check Screen Recording permission"
-        } else if cause.domain == "Freefall", cause.code == 2 {
+        } else if cause.domain == "Kartik's AI", cause.code == 2 {
             message = source.options.targetApp == nil ? "Choose an app to share" : "Show the shared app's window"
         } else {
             message = "Screen capture failed. Try reconnecting."
@@ -1439,7 +1441,12 @@ public final class ClientSession {
             }
         case EventType.liveTranscript:
             if let t = try? env.payload(LiveTranscript.self) {
-                if t.role == "user" { overlay?.model.transcript(t.text) } else { overlay?.model.say(t.text) }
+                if t.role == "user" {
+                    overlay?.model.transcript(t.text)
+                } else {
+                    overlay?.model.say(t.text)
+                    if t.final == true { voice?.finish() }
+                }
                 events.liveTranscript(t)
             }
         case EventType.liveActivity:
@@ -1881,7 +1888,7 @@ public final class ClientSession {
 
     static let freefallWasInFront = ExecOutcome(
         ok: false, error: "stale_target", via: "none",
-        observed: ["detail": "Freefall was in front; the app the user was in is in front again, nothing was posted"])
+        observed: ["detail": "Kartik's AI was in front; the app the user was in is in front again, nothing was posted"])
 
     /// Lines whose keys or pointer go to the app in front in Drive.
     static func postsToFront(_ c: Command) -> Bool {
@@ -1910,7 +1917,7 @@ public final class ClientSession {
     /// the brain planned it with Freefall in front, so it looks again.
     func giveBack(_ cmd: WireCommand, to back: pid_t, ticket: UUID) {
         lastGiveBack = clock.now()
-        events.log("cmd \(id: cmd.cmd_id): Freefall was in front; giving the keyboard back")
+        events.log("cmd \(id: cmd.cmd_id): Kartik's AI was in front; giving the keyboard back")
         guard activateApp(back) else {
             reportStateNow { [weak self] in self?.finishIfCurrent(cmd, Self.freefallWasInFront, ticket: ticket) }
             return
@@ -1937,7 +1944,7 @@ public final class ClientSession {
 
     static let commandBoxHadKeyboard = ExecOutcome(
         ok: false, error: "stale_target", via: "none",
-        observed: ["detail": "the Freefall command box had the keyboard; it was closed, nothing was posted"])
+        observed: ["detail": "the Kartik's AI command box had the keyboard; it was closed, nothing was posted"])
 
     /// Lines whose keys go to the key window in Drive. Clicks are not among
     /// them: a click on another app's window takes the keyboard from the box
@@ -2041,7 +2048,9 @@ public final class ClientSession {
     func userInput(_ d: InputArbiter.Decision) {
         switch d {
         case .ignore: return
-        case .interrupt: halt(nack: .userInput)
+        case .interrupt:
+            guard live == nil else { return }
+            halt(nack: .userInput)
         case .killAll: userStop()
         }
     }

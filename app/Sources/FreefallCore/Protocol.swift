@@ -844,11 +844,9 @@ public enum Freefall {
     /// listen-only tap can tell agent input from user input. Same as the Python core.
     public static let eventTag: Int64 = 0x05C7_D1FE
     public static let defaultBrainURL = "ws://127.0.0.1:8765/v1/session"
-    /// Freefall speaks back: spoken replies and Live's voice. Off in v0.4.0:
-    /// answers are written on screen only. With it off the client never
-    /// claims voice.out, never asks Live for its voice, and makes no speaker
-    /// (no SystemSpeech, OpenAISpeech or VoicePlayer).
-    public static let voiceOutput = false
+    /// Freefall speaks back: spoken replies and Live's voice. Enabled for calm,
+    /// fluent interactive voice conversation alongside written screen answers.
+    public static let voiceOutput = true
     /// `focus.bundle`: every `ax_focus` names the app it was read in.
     public static let capabilities = ["ax.query", "ax.elements", "live", "focus.bundle"] + (voiceOutput ? ["voice.out"] : [])
     /// Instant commands that need no model or key (src/freefall/instant.py).

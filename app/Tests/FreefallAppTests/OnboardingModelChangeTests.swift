@@ -60,28 +60,30 @@ import Testing
     guard let store = UserDefaults(suiteName: suite) else { return }
     store.removePersistentDomain(forName: suite)
     defer { store.removePersistentDomain(forName: suite) }
-    store.set("OpenAI", forKey: "provider")  // an install from before, never touched voice
-    #expect(!AppState(store: store).voiceOn)
-    store.set(true, forKey: "voiceOn")  // turned on in an earlier version: this one does not speak back
-    let state = AppState(store: store)
-    #expect(!Freefall.voiceOutput && !state.voiceOn)
-    #expect(state.sessionConfig(at: URL(string: "ws://127.0.0.1:8765/v1/session")!).speech == nil, "no speech settings reach the session")
+    store.set("OpenAI", forKey: "provider")
+    let defaults = AppState(store: store)
+    #expect(Freefall.voiceOutput && defaults.voiceOn)
+    #expect(defaults.voiceRate == 0.45)
+    store.set(false, forKey: "voiceOn")
+    let off = AppState(store: store)
+    #expect(!off.voiceOn)
+    #expect(off.sessionConfig(at: URL(string: "ws://127.0.0.1:8765/v1/session")!).speech?.enabled != true)
 }
 
-/// Live replies in text: its model's voice is never asked for, whatever was saved.
+/// Live voice follows `voiceOn` and `quietSessions` when voice output is enabled.
 @MainActor
 @Test func liveNeverAsksForItsVoice() {
     let suite = "ai.freefall.app.live-voice-default-tests"
     guard let store = UserDefaults(suiteName: suite) else { return }
     store.removePersistentDomain(forName: suite)
     defer { store.removePersistentDomain(forName: suite) }
-    #expect(!AppState(store: store).liveVoice)
-    store.set(true, forKey: "voiceOn")
-    let on = AppState(store: store)
-    #expect(!on.liveVoice)
-    on.voiceOn = true  // set directly, as an old Settings binding would
-    #expect(!on.liveVoice)
-    #expect(!on.sessionConfig(at: URL(string: "ws://127.0.0.1:8765/v1/session")!).speakLive)
+    let state = AppState(store: store)
+    #expect(state.liveVoice)
+    state.voiceOn = false
+    #expect(!state.liveVoice)
+    state.voiceOn = true
+    #expect(state.liveVoice)
+    #expect(state.sessionConfig(at: URL(string: "ws://127.0.0.1:8765/v1/session")!).speakLive)
 }
 
 /// Tests run in parallel: each passes its own store, and the global

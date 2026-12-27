@@ -60,4 +60,28 @@ import Testing
             #expect(!s.acceptsTakeover)
         }
     }
+
+    @MainActor @Test func trackpadActivityInLiveDoesNotInterruptWork() {
+        var config = SessionConfig()
+        config.mode = .drive
+        config.driveConsent = true
+        config.captureEnabled = false
+        let s = ClientSession(config: config)
+        let tap = UserInputTap(clock: s.clock)
+        tap.agentBusy = { s.acceptsTakeover }
+        tap.onDecision = { d, _ in s.userInput(d) }
+        s.handle(Envelope(type: EventType.liveState, ts: 0, data: ["on": true, "provider": "gemini-live:gemini-live-1"]))
+        s.handle(Envelope(type: EventType.labelUpdated, ts: 0, data: ["label": "Working"]))
+        #expect(!s.acceptsTakeover)
+        for i in 0..<8 {
+            #expect(tap.handle(ObservedInput(kind: .mouseMove, time: 0.01 * Double(i), x: 20 * Double(i), y: 0)) == .ignore)
+        }
+        #expect(tap.handle(ObservedInput(kind: .scroll, time: 0.1, x: 100, y: 100)) == .ignore)
+        #expect(tap.handle(ObservedInput(kind: .mouseDown, time: 0.2, x: 100, y: 100)) == .ignore)
+        s.userInput(.interrupt)
+        #expect(s.connection.sentEvents == 0)
+        // Double-Esc kill switch remains active as safety stop.
+        s.userInput(.killAll)
+        #expect(s.connection.sentEvents == 1)
+    }
 }

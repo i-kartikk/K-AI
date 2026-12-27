@@ -19,16 +19,25 @@ cd "$(dirname "$0")/.."
 CLT_FW=/Library/Developer/CommandLineTools/Library/Developer/Frameworks
 CLT_LIB=/Library/Developer/CommandLineTools/Library/Developer/usr/lib
 CLT_PLUGINS=/Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing
+# On macOS 27 Command Line Tools (Swift 6.4+), the default `swiftbuild` engine
+# fails with "Unknown error parsing property list"; use the native build system.
+BUILD_SYS=""
+if swift test --help 2>/dev/null | grep -q -- '--build-system' \
+  && [ "$(xcode-select -p 2>/dev/null)" = "/Library/Developer/CommandLineTools" ]; then
+  BUILD_SYS="--build-system native"
+fi
 if [ -d "$CLT_FW/Testing.framework" ] && ! xcrun --show-sdk-platform-path >/dev/null 2>&1; then
   PLUGINS=
   if [ -d "$CLT_PLUGINS" ]; then
     PLUGINS="-Xswiftc -plugin-path -Xswiftc $CLT_PLUGINS"
   fi
-  exec swift test \
+  # shellcheck disable=SC2086
+  exec swift test $BUILD_SYS \
     -Xswiftc -F -Xswiftc "$CLT_FW" \
     -Xlinker -rpath -Xlinker "$CLT_FW" \
     -Xlinker -rpath -Xlinker "$CLT_LIB" \
     $PLUGINS \
     "$@"
 fi
-exec swift test "$@"
+# shellcheck disable=SC2086
+exec swift test $BUILD_SYS "$@"

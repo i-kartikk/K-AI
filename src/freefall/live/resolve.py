@@ -41,6 +41,10 @@ ROLE_WORDS: dict[str, set[str]] = {
     "input": TEXT_ROLES,
     "textbox": TEXT_ROLES,
     "searchbox": TEXT_ROLES,
+    "message": TEXT_ROLES,
+    "note": TEXT_ROLES,
+    "editor": TEXT_ROLES,
+    "compose": TEXT_ROLES,
     "bar": TEXT_ROLES,
     "button": BUTTON_ROLES,
     "password": {"AXSecureTextField"},
@@ -48,6 +52,8 @@ ROLE_WORDS: dict[str, set[str]] = {
     "checkbox": {"AXCheckBox"},
     "tab": {"AXTab", "AXRadioButton"},
     "menu": {"AXMenuItem", "AXMenuButton", "AXPopUpButton", "AXMenuBarItem"},
+    "row": {"AXRow", "AXCell", "AXButton", "AXLink"},
+    "chat": {"AXRow", "AXCell", "AXButton", "AXLink", "AXGroup"},
 }
 ORDINALS = {
     "first": 1,
@@ -134,7 +140,8 @@ def describe(c: dict) -> str:
 
 
 def score_candidate(target_words: list[str], roles: set[str] | None, c: dict) -> float:
-    cw = set(words(candidate_text(c)))
+    text = candidate_text(c)
+    cw = set(words(text))
     if not target_words:
         s = 0.6 if roles else 0.0
     else:
@@ -142,6 +149,10 @@ def score_candidate(target_words: list[str], roles: set[str] | None, c: dict) ->
             1 for w in target_words if w in cw or any(x.startswith(w) or w.startswith(x) for x in cw if len(x) > 2)
         )
         s = hit / len(target_words)
+        # Prefer exact label/title match over a container that merely includes the word.
+        label_norm = " ".join(words(" ".join(str(c.get(k) or "") for k in ("title", "label", "placeholder", "id"))))
+        if label_norm and label_norm == " ".join(target_words):
+            s += 0.25
     role = c.get("role", "")
     if roles:
         s = s + 0.3 if role in roles else s * 0.5
@@ -154,6 +165,18 @@ def score_candidate(target_words: list[str], roles: set[str] | None, c: dict) ->
     return min(s, 1.0)
 
 
+_BROWSER_ADDRESS_BAR = re.compile(
+    r"\b(?:address\s+and\s+search\s+bar|smart\s+search\s+field|address\s+bar|url\s+bar|location\s+bar|omnibox)\b",
+    re.IGNORECASE,
+)
+_WANTS_ADDRESS_BAR = re.compile(r"\b(?:address|url|location|omnibox)\b", re.IGNORECASE)
+
+
+def _is_browser_address_bar(c: dict) -> bool:
+    label = " ".join(str(c.get(k) or "") for k in ("title", "label", "placeholder", "help", "id"))
+    return bool(_BROWSER_ADDRESS_BAR.search(label))
+
+
 def match_ax(target: str, candidates: list[dict], threshold: float = 0.5) -> tuple[dict, float] | None:
     """Best AX candidate for a description, with ordinals ("second result")."""
     toks = words(target)
@@ -163,8 +186,16 @@ def match_ax(target: str, candidates: list[dict], threshold: float = 0.5) -> tup
         if t in ROLE_WORDS:
             roles = (roles or set()) | ROLE_WORDS[t]
     content = [t for t in toks if t not in STOP and t not in ORDINALS and t not in ROLE_WORDS]
-    scored = [(score_candidate(content, roles, c), c) for c in candidates]
-    scored = [(s, c) for s, c in scored if s > 0]
+    wants_addr = bool(_WANTS_ADDRESS_BAR.search(target or ""))
+    scored = []
+    for c in candidates:
+        s = score_candidate(content, roles, c)
+        # Never let Chrome/Safari's top address bar hijack an in-page search,
+        # ChatGPT prompt box, or website input unless explicitly requested.
+        if s > 0 and not wants_addr and _is_browser_address_bar(c):
+            s *= 0.35
+        if s > 0:
+            scored.append((s, c))
     if not scored:
         return None
     best = max(s for s, _ in scored)
@@ -249,7 +280,7 @@ class ProviderGrounder:
 
 
 AxQuery = Callable[[], Awaitable[list[dict] | None]]
-AX_POLL_S = 0.25
+AX_POLL_S = 0.15
 
 
 class Resolver:
@@ -347,7 +378,7 @@ class Resolver:
                 t.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def find(self, target: str, *, wait_s: float = 1.5) -> Found | None:
+    async def find(self, target: str, *, wait_s: float = 0.6) -> Found | None:
         """AX first (retrying briefly: the element may be about to appear),
         then the grounder."""
         t0 = time.perf_counter()

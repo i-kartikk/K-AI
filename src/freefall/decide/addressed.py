@@ -47,8 +47,10 @@ UNSURE = 0.3
 TO_A_PERSON = 0.2
 NAMED_PERSON = 0.1
 
-# The product's name: "freefall, what is this", "hey freefall, open my mail".
+# The product's name: "freefall, what is this", "hey freefall, open my mail",
+# and user wake phrase "hey case ai, ...".
 WAKE_WORDS = frozenset({"freefall"})
+WAKE_PHRASES = (("case", "ai"), ("kartik's", "ai"), ("kartik", "ai"))
 
 # Greetings before the wake word ("hola freefall, pon música").
 GREETINGS = frozenset("there hello hola ehi ciao hallo oi ola salut bonjour привет".split())
@@ -272,15 +274,26 @@ def _imperative(words: list[str]) -> float:
 def _sentence(words: list[str]) -> float:
     n = len(words)
     # The wake word said to the computer: first or after a greeting, then a
-    # comma or a request ("hey freefall, open my mail"); last, after a comma.
+    # comma or a request ("hey freefall, open my mail", "hey case ai, ..."); last, after a comma.
     for i, w in enumerate(words[:4]):
         if w in WAKE_WORDS:
             after = words[i + 1] if i + 1 < n else ","
             if after == "," or (after not in NOT_A_COMMAND and after not in ("or", "and")):
                 if all(x in FILLERS or x == "," or x in GREETINGS for x in words[:i]):
                     return WAKE
+        for phrase in WAKE_PHRASES:
+            plen = len(phrase)
+            if tuple(words[i : i + plen]) == phrase:
+                after = words[i + plen] if i + plen < n else ","
+                if after == "," or (after not in NOT_A_COMMAND and after not in ("or", "and")):
+                    if all(x in FILLERS or x == "," or x in GREETINGS for x in words[:i]):
+                        return WAKE
     if n > 2 and words[-2] == "," and words[-1] in WAKE_WORDS:
         return WAKE
+    for phrase in WAKE_PHRASES:
+        plen = len(phrase)
+        if n > plen + 1 and words[-(plen + 1)] == "," and tuple(words[-plen:]) == phrase:
+            return WAKE
     # Fillers before the request ("okay, so ..."; "like," only before a comma).
     i = 0
     while i < n and (words[i] in FILLERS or words[i] == "," or words[i : i + 2] == ["like", ","]):

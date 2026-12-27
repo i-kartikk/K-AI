@@ -76,7 +76,7 @@ class OpenAIRealtimeBackend:
         *,
         api_key: str | None,
         base_url: str = "https://api.openai.com/v1",
-        silence_ms: int = 300,
+        silence_ms: int = 900,
         speak: bool = False,
         transcribe: str | None = "gpt-4o-mini-transcribe",
     ):
