@@ -74,6 +74,25 @@ class AutonomousAgent:
     def __init__(self, registry: ToolRegistry, loader: SkillLoader | None = None) -> None:
         self.registry = registry
         self.loader = loader or SkillLoader()
+        # Checkpoints keyed by normalized instruction so interrupted runs resume
+        # from the first unfinished step instead of restarting from step 1.
+        self._checkpoints: dict[str, tuple[str, str, list[AgentStep], int]] = {}
+
+    @staticmethod
+    def _norm_key(instruction: str) -> str:
+        return " ".join(re.findall(r"[a-z0-9]+", instruction.lower()))
+
+    def pending_checkpoint(self, instruction: str) -> int | None:
+        """Return the 0-based index of the next uncompleted step, or None."""
+        cp = self._checkpoints.get(self._norm_key(instruction))
+        return cp[3] if cp is not None else None
+
+    def clear_checkpoint(self, instruction: str | None = None) -> None:
+        """Clear a saved checkpoint for one instruction, or all checkpoints."""
+        if instruction is None:
+            self._checkpoints.clear()
+        else:
+            self._checkpoints.pop(self._norm_key(instruction), None)
 
     def plan(self, instruction: str) -> tuple[str, SkillSpec | None, list[AgentStep]]:
         text = instruction.strip()
@@ -104,9 +123,21 @@ class AutonomousAgent:
             steps.append(AgentStep(1, "List recent Downloads", "downloads.list", {}))
             return "downloads", skill, steps
 
-        if "volume" in low:
+        if "unmute" in low:
+            steps.append(AgentStep(1, "Unmute volume", "volume.mute", {"muted": False}))
+            return "volume", skill, steps
+
+        if re.search(r"\bmute\b", low):
+            steps.append(AgentStep(1, "Mute volume", "volume.mute", {"muted": True}))
+            return "volume", skill, steps
+
+        if "volume" in low or any(w in low for w in ("louder", "quieter")):
             if m := re.search(r"(\d{1,3})", low):
                 steps.append(AgentStep(1, f"Set volume to {m.group(1)}%", "volume.set", {"level": int(m.group(1))}))
+            elif any(w in low for w in ("up", "increase", "raise", "louder", "higher")):
+                steps.append(AgentStep(1, "Increase volume", "volume.up", {"step": 10}))
+            elif any(w in low for w in ("down", "decrease", "lower", "quieter", "softer")):
+                steps.append(AgentStep(1, "Decrease volume", "volume.down", {"step": 10}))
             else:
                 steps.append(AgentStep(1, "Check current volume", "volume.get", {}))
             return "volume", skill, steps
@@ -124,6 +155,10 @@ class AutonomousAgent:
         if "calendar" in low or "events today" in low:
             steps.append(AgentStep(1, "List today's calendar events", "calendar.today", {}))
             return "calendar", skill, steps
+
+        if any(p in low for p in ("what time", "current time", "time is it", "today's date", "todays date", "what date", "mac time")):
+            steps.append(AgentStep(1, "Check current Mac local time", "system.time", {}))
+            return "system_awareness", skill, steps
 
         if "battery" in low:
             steps.append(AgentStep(1, "Check battery level", "system.battery", {}))
@@ -164,16 +199,26 @@ class AutonomousAgent:
             steps.append(AgentStep(1, f"Spotify {act}", "spotify.control" if any(w in low for w in ("play", "pause", "next", "prev")) else "spotify.status", {"action": act} if any(w in low for w in ("play", "pause", "next", "prev")) else {}))
             return "media_control", skill, steps
 
+        if re.search(r"\block(?:\s+(?:my|the))?\s+(?:screen|mac|macbook|laptop|computer)\b", low):
+            steps.append(AgentStep(1, "Lock the Mac screen", "system.lock_screen", {}))
+            return "system_control", skill, steps
+
         if "screenshot" in low:
             steps.append(AgentStep(1, "Capture screenshot", "screen.capture", {}))
             return "screenshot", skill, steps
 
         return "general", skill, steps
 
-    async def execute(self, instruction: str, *, confirmed: bool = False) -> AgentRunReport:
+    async def execute(self, instruction: str, *, confirmed: bool = False, resume: bool = True) -> AgentRunReport:
         t0 = time.perf_counter()
-        intent, skill, steps = self.plan(instruction)
-        skill_name = skill.name if skill else "computer-use"
+        key = self._norm_key(instruction)
+        cp = self._checkpoints.get(key) if resume else None
+        if cp is not None:
+            intent, skill_name, steps, start_idx = cp
+        else:
+            intent, skill, steps = self.plan(instruction)
+            skill_name = skill.name if skill else "computer-use"
+            start_idx = 0
         if not steps:
             return AgentRunReport(
                 instruction=instruction,
@@ -185,24 +230,37 @@ class AutonomousAgent:
             )
 
         ok_all = True
-        for step in steps:
+        failed_step: AgentStep | None = None
+        for idx in range(start_idx, len(steps)):
+            step = steps[idx]
+            # Never re-execute a step that already succeeded in this run.
+            if step.result is not None and step.result.ok:
+                continue
             res = await self.registry.invoke(step.tool, confirmed=confirmed, **step.args)
             step.result = res
             if res.ok:
                 step.verified = bool(res.data is not None)
+                self._checkpoints[key] = (intent, skill_name, steps, idx + 1)
                 continue
             # Recovery attempt for transient failures on non-confirm actions.
             if not res.needs_confirm and step.tool == "browser.read_dom":
                 step.recovery = "DOM read unavailable; continuing with browser navigation result."
                 step.verified = False
+                self._checkpoints[key] = (intent, skill_name, steps, idx + 1)
                 continue
             ok_all = False
+            failed_step = step
+            self._checkpoints[key] = (intent, skill_name, steps, idx)
             break
 
+        if ok_all:
+            self._checkpoints.pop(key, None)
+
+        resumed_note = f" (resumed from step {start_idx + 1})" if start_idx > 0 else ""
         summary = (
-            f"Completed {len(steps)} step(s) using skill '{skill_name}'."
+            f"Completed {len(steps)} step(s){resumed_note} using skill '{skill_name}'."
             if ok_all
-            else f"Stopped at step {step.index} ({step.tool}): {step.result.error if step.result else 'failed'}"
+            else f"Stopped at step {failed_step.index} ({failed_step.tool}): {failed_step.result.error if failed_step.result else 'failed'}"
         )
         return AgentRunReport(
             instruction=instruction,

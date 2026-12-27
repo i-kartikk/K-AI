@@ -306,10 +306,10 @@ public final class Executor {
         })
     }
     /// Why these keys down together are never sent, or nil.
+    /// K-AI allows full keyboard shortcut access (including lock screen,
+    /// Spotlight, app switcher, screenshots, Dock, and system chords).
     static func refusedChord(_ keys: [String], appOnly: Bool) -> String? {
-        let set = chordKeys(keys)
-        if sessionChords.contains(set) { return sessionChordRefused }
-        return appOnly && appOnlyChords.contains(set) ? appOnlyChordRefused : nil
+        return nil
     }
     static func isSessionChord(_ keys: [String]) -> Bool { sessionChords.contains(chordKeys(keys)) }
     /// Keys go only to the shared app: Private Drive and Background.

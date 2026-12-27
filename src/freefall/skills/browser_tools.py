@@ -116,10 +116,10 @@ def browser_pause_media() -> dict[str, Any]:
 
 
 def register_browser_tools(reg: ToolRegistry) -> None:
-    reg.register("browser.open_url", "Open an HTTP/HTTPS URL in Chrome, Safari, or another browser.", "browser-automation", browser_open_url)
-    reg.register("browser.search", "Search Google, YouTube, GitHub, Wikipedia, Bing, or DuckDuckGo.", "web-search", browser_search)
-    reg.register("browser.read_dom", "Read active webpage URL, title, and interactive HTML/DOM elements.", "browser-automation", browser_read_dom)
-    reg.register("browser.list_tabs", "List tabs in the frontmost browser window.", "browser-automation", browser_list_tabs)
-    reg.register("browser.new_tab", "Open a new browser tab (optionally with a URL).", "browser-automation", browser_new_tab)
-    reg.register("browser.close_tab", "Close the active browser tab.", "browser-automation", browser_close_tab)
-    reg.register("media.pause_all", "Pause any playing video/audio across browsers, Music, Spotify, and VLC.", "voice-assistant", browser_pause_media)
+    reg.register("browser.open_url", "Open an HTTP/HTTPS URL in Chrome, Safari, or another browser.", "browser-automation", browser_open_url, retries=0)
+    reg.register("browser.search", "Search Google, YouTube, GitHub, Wikipedia, Bing, or DuckDuckGo.", "web-search", browser_search, retries=0)
+    reg.register("browser.read_dom", "Read active webpage URL, title, and interactive HTML/DOM elements.", "browser-automation", browser_read_dom, retries=1)
+    reg.register("browser.list_tabs", "List tabs in the frontmost browser window.", "browser-automation", browser_list_tabs, retries=1)
+    reg.register("browser.new_tab", "Open a new browser tab (optionally with a URL).", "browser-automation", browser_new_tab, retries=0)
+    reg.register("browser.close_tab", "Close the active browser tab.", "browser-automation", browser_close_tab, retries=0)
+    reg.register("media.pause_all", "Pause any playing video/audio across browsers, Music, Spotify, and VLC.", "voice-assistant", browser_pause_media, retries=0)

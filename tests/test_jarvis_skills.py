@@ -118,6 +118,169 @@ def test_terminal_blocks_destructive_and_file_ops_work(tmp_path: Path):
 
 def test_search_url_builder_and_autonomous_agent_loop():
     assert "youtube.com/results?search_query=lo-fi+music" in build_search_url("lo-fi music", "youtube")
+
+
+def test_lock_screen_supported_with_confirmation_gate():
+    from freefall.safety.system_items import request_names
+
+    assert request_names("Can you lock my screen?", "lock")
+    assert request_names("lock my mac", "lock")
+
+    reg = build_default_registry()
+    assert reg.has("system.lock_screen")
+    tool = reg.get("system.lock_screen")
+    assert tool is not None and tool.requires_confirm and tool.retries == 0
+
+    agent = AutonomousAgent(reg)
+    intent, _, steps = agent.plan("Can you lock my screen?")
+    assert intent == "system_control" and len(steps) == 1 and steps[0].tool == "system.lock_screen"
+
+    async def run():
+        res = await agent.execute("Can you lock my screen?")
+        assert not res.ok and res.steps[0].result is not None and res.steps[0].result.needs_confirm
+
+    asyncio.run(run())
+
+
+def test_system_time_and_prompt_use_mac_local_time():
+    import datetime as dt
+    from freefall.brain.prompt import build_context
+    from freefall.skills.system_awareness import system_time
+    from freefall.types import Frame
+
+    info = system_time()
+    now = dt.datetime.now().astimezone()
+    assert info["date"] == now.strftime("%Y-%m-%d")
+    assert info["timezone"]
+    assert "UTC" in info["formatted"]
+
+    reg = build_default_registry()
+    assert reg.has("system.time")
+
+    ctx = build_context(
+        task="make an event today",
+        turn=1,
+        max_turns=5,
+        frame=Frame(jpeg=b"", width=100, height=100, t=0.0),
+        held="none",
+        confirmed=[],
+        feedback=[],
+    )
+    assert "Local Mac time:" in ctx and now.strftime("%Y-%m-%d") in ctx
+
+
+def test_registry_defaults_to_no_blind_retries():
+    async def run():
+        reg = ToolRegistry()
+        calls = {"n": 0}
+
+        def side_effect():
+            calls["n"] += 1
+            raise RuntimeError("boom after side effect")
+
+        reg.register("test.event", "create event", "test", side_effect)
+        res = await reg.invoke("test.event")
+        assert not res.ok and res.attempts == 1 and calls["n"] == 1
+
+    asyncio.run(run())
+
+
+def test_agent_loop_resumes_from_interrupted_step_without_duplicating():
+    async def run():
+        reg = ToolRegistry()
+        calls: list[str] = []
+        fail_second = {"on": True}
+
+        def open_app(name: str):
+            calls.append(f"open:{name}")
+            return {"opened": name}
+
+        def list_apps():
+            calls.append("list")
+            if fail_second["on"]:
+                raise RuntimeError("temporary interruption")
+            return ["Notes"]
+
+        reg.register("app.open", "open app", "app-control", open_app)
+        reg.register("app.list", "list apps", "app-control", list_apps)
+
+        agent = AutonomousAgent(reg)
+        first = await agent.execute("open Notes")
+        assert not first.ok
+        assert calls == ["open:Notes", "list"]
+        assert agent.pending_checkpoint("open Notes") == 1
+
+        # Resume should continue from step 2 (app.list) and NOT re-run app.open.
+        fail_second["on"] = False
+        second = await agent.execute("open Notes")
+        assert second.ok
+        assert calls == ["open:Notes", "list", "list"]
+        assert "resumed from step 2" in second.summary
+        assert agent.pending_checkpoint("open Notes") is None
+
+    asyncio.run(run())
+
+
+def test_live_tool_act_dedups_and_resumes_within_turn():
+    from contextlib import contextmanager
+    import time
+    from freefall.live.agent import LiveAgent
+
+    class _Clock:
+        def now(self) -> float:
+            return time.monotonic()
+
+    class _Ring:
+        def newest(self):
+            return None
+
+    class _FakeSession:
+        def __init__(self):
+            self.clock = _Clock()
+            self.ring = _Ring()
+            self.live_act = None
+
+        @contextmanager
+        def live_turn(self):
+            yield True
+
+    async def run():
+        s = _FakeSession()
+        agent = LiveAgent.__new__(LiveAgent)
+        agent.s = s
+        agent.refs = {}
+        agent.act_lock = asyncio.Lock()
+        agent.denials = 0
+        agent.last_act_t = None
+        agent.closed = False
+        seen: list[str] = []
+        fail_once = {"on": True}
+
+        async def live_act(lines):
+            seen.append(lines[0])
+            if lines[0] == "press enter" and fail_once["on"]:
+                fail_once["on"] = False
+                return [f"{lines[0]} (error: transient)"]
+            return [f"{lines[0]} (ok)"]
+
+        s.live_act = live_act
+
+        # First run: type succeeds, press enter fails; duplicate type in batch is dropped.
+        r1 = await agent.tool_act(['type "hello"', 'type "hello"', "press enter"])
+        assert not r1["ok"]
+        assert seen == ['type "hello"', "press enter"]
+
+        # Retry same batch in same turn: skips 'type "hello"', resumes at 'press enter'.
+        r2 = await agent.tool_act(['type "hello"', "press enter"])
+        assert r2["ok"] and r2.get("resumed_skipped") == 1
+        assert seen == ['type "hello"', "press enter", "press enter"]
+
+        # Calling again in the same turn does nothing.
+        r3 = await agent.tool_act(['type "hello"', "press enter"])
+        assert r3["ok"] and r3.get("deduped") is True
+        assert seen == ['type "hello"', "press enter", "press enter"]
+
+    asyncio.run(run())
     assert "github.com/search?q=freefall" in build_search_url("freefall", "github")
     assert "google.com/search?q=python" in build_search_url("python", "google")
 

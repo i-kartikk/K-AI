@@ -65,7 +65,7 @@ Tools:
     ""
     if sys.platform == "win32"
     else '''
-  To launch an app or bring it to the front: open "App Name" (open "Notes"). Never press cmd+space or cmd+tab: app search and the app switcher are refused in Background mode.
+  To launch an app or bring it to the front: open "App Name" (open "Notes"). You have full access to use any keyboard shortcut—including cmd+space (Spotlight), cmd+tab (app switcher), control+cmd+q (lock screen), cmd+shift+3/4/5 (screenshots), media/volume controls, and all app shortcuts.
   For reliable, fast execution (like a native desktop agent):
   - Single-step actions: run directly with act() (open "App Name", scroll, press cmd+n, click @"button", or type into the already-focused field).
   - Multi-step or cross-screen tasks (e.g. "open WhatsApp, find a chat, and send a message", "open Notes and write ...", "search YouTube and play ..."): call task(op="delegate", text="<clear exact task>") right away. The delegated planner sees the full numbered accessibility element table (press #N, type #N) and completes clicks and typing much more accurately while you keep talking calmly.
@@ -426,15 +426,29 @@ class LiveAgent:
         self._after_echo = False
         self.calls_held = 0
         self.calls_unheard = 0
-        # Deduplicate accidental back-to-back tool calls from Live models.
+        # Deduplicate repeated tool calls within a single user turn and resume
+        # interrupted batches from the first unexecuted line.
         self._last_delegate: tuple[str, float] = ("", NOT_PLAYING)
         self._last_act: tuple[tuple[str, ...], float] = ((), NOT_PLAYING)
+        self._active_delegate: str = ""
+        self._turn_acted_lines: set[str] = set()
+        self._turn_delegates: set[str] = set()
 
     # ---------------------------------------------------------------- lifecycle
     async def start(self) -> None:
+        from ..skills.system_awareness import system_time
+
+        local_now = system_time()
         prompt = LIVE_PROMPT
         if self.speak:
             prompt = prompt.replace(_DEFAULT_TURN, _SPOKEN_TURN)
+        prompt = (
+            f"{prompt}\n\n"
+            f"Current Mac local time: {local_now['formatted']}. "
+            "Always interpret 'now', 'today', 'tomorrow', event times, reminders, and dates using the Mac's local time and timezone. "
+            'If the user directly asks to lock their screen (e.g. "lock my screen" or "lock my Mac"), '
+            'do NOT refuse it up front—call act(["press control+cmd+q"]) so the confirmation gate can handle approval.'
+        )
         await self.backend.connect(prompt, TOOLS)
         self.metrics.started_t = self.s.clock.now()
         self.loops = [
@@ -724,6 +738,15 @@ class LiveAgent:
                 return
             if ev.final:
                 self.echo_turn = False
+                # Record the user's latest own words so SafetyGate.system_check
+                # knows when an action like "lock my screen" was explicitly asked.
+                self._last_user_request = ev.text.strip()
+                # A genuinely new final user utterance starts a fresh command turn
+                # so deliberate repeats are allowed, while accidental retries
+                # inside the same command turn never duplicate actions.
+                self._turn_acted_lines.clear()
+                self._turn_delegates.clear()
+                self._last_act = ((), NOT_PLAYING)
             self.trace.append({"t": round(s.clock.now(), 3), "user": text[-200:]})
             await s.emit("live.transcript", role="user", text=text[-400:], final=ev.final)
             if verdict == "tail":
@@ -1035,21 +1058,43 @@ class LiveAgent:
         if len(lines) > ACT_LINE_LIMIT:
             return {"ok": False, "done": [], "error": f"act accepts at most {ACT_LINE_LIMIT} lines. No lines ran."}
         batch = tuple(lines)  # the checked batch, unchanged across awaits
-        # Collapse consecutive identical open/click lines in the same batch.
+        # Collapse duplicate side-effect lines inside the same batch:
+        # consecutive duplicates for open/click/double/press, and any exact
+        # duplicate type line anywhere in the batch.
         deduped: list[str] = []
+        seen_type_in_batch: set[str] = set()
         for raw in batch:
             norm = " ".join(raw.strip().lower().split())
             prev_norm = " ".join(deduped[-1].strip().lower().split()) if deduped else ""
-            if norm == prev_norm and norm.startswith(("open ", "click ", "double ")):
+            if norm.startswith("type "):
+                if norm in seen_type_in_batch:
+                    continue
+                seen_type_in_batch.add(norm)
+            elif norm == prev_norm and norm.startswith(("open ", "click ", "double ", "press ")):
                 continue
             deduped.append(raw)
         batch = tuple(deduped)
+        # Resume within the same command turn: skip lines that already succeeded
+        # so an interrupted or retried batch continues where it left off instead
+        # of repeating typing, clicks, opens, or events from the start.
+        def _line_key(raw: str) -> str:
+            return " ".join(raw.strip().lower().split())
+
+        def _is_once_per_turn(norm: str) -> bool:
+            return norm.startswith(("open ", "click ", "double ", "type ", "press "))
+
+        acted_lines = getattr(self, "_turn_acted_lines", None)
+        if acted_lines is None:
+            acted_lines = set()
+            self._turn_acted_lines = acted_lines
+        remaining = tuple(
+            raw for raw in batch if not (_is_once_per_turn(_line_key(raw)) and _line_key(raw) in acted_lines)
+        )
+        if not remaining:
+            return {"ok": True, "done": [], "deduped": True, "note": "already executed in this turn"}
+        skipped = len(batch) - len(remaining)
+        batch = remaining
         now = self.s.clock.now()
-        last_batch, last_t = getattr(self, "_last_act", ((), NOT_PLAYING))
-        if batch == last_batch and now - last_t < 2.0 and all(
-            x.strip().lower().startswith("open ") for x in batch
-        ):
-            return {"ok": True, "done": [], "deduped": True, "note": "already opened"}
         self._last_act = (batch, now)
         done: list[str] = []
         denials = self.denials
@@ -1072,7 +1117,11 @@ class LiveAgent:
                     resolved, err = await self._resolve_line(line.strip())
                     if err:
                         return {"ok": False, "done": done, "error": err}
-                    out = await self.s.live_act([resolved])
+                    last_req = getattr(self, "_last_user_request", None)
+                    try:
+                        out = await self.s.live_act([resolved], request=last_req)
+                    except TypeError:
+                        out = await self.s.live_act([resolved])
                     status = out[-1] if out else "no result"
                     done.append(status)
                     self.last_act_t = self.s.clock.now()
@@ -1080,7 +1129,13 @@ class LiveAgent:
                         if act_denied(status):
                             self.denials += 1
                         return {"ok": False, "done": done, "error": status}
-        return {"ok": True, "done": done}
+                    key = _line_key(line)
+                    if _is_once_per_turn(key):
+                        acted_lines.add(key)
+        res: dict = {"ok": True, "done": done}
+        if skipped:
+            res["resumed_skipped"] = skipped
+        return res
 
     async def tool_draw(self, lines: list[str] | str = ()) -> dict:
         """Draw lines only (draw.py), through the same path as act: the brain's
@@ -1151,15 +1206,26 @@ class LiveAgent:
                 return {"ok": False, "error": "delegate needs text"}
             norm_task = " ".join(re.findall(r"[a-z0-9]+", text.lower()))
             now = s.clock.now()
+            active_delegate = getattr(self, "_active_delegate", "")
+            turn_delegates = getattr(self, "_turn_delegates", None)
+            if turn_delegates is None:
+                turn_delegates = set()
+                self._turn_delegates = turn_delegates
+            # Never start the same delegated task twice while it is running or
+            # already delegated in this user command turn.
+            if norm_task and (norm_task == active_delegate or norm_task in turn_delegates):
+                return {"ok": True, "deduped": True, "note": "already running or completed for this command"}
             last_task, last_t = getattr(self, "_last_delegate", ("", NOT_PLAYING))
             if norm_task and norm_task == last_task and now - last_t < 8.0:
                 return {"ok": True, "deduped": True, "note": "already running"}
-            self._last_delegate = (norm_task, now)
             try:
                 # The live model wrote this text: never a user task for memory.
                 t = await s.start(text, user=False)
             except ValueError as exc:
                 return {"ok": False, "error": str(exc)}
+            self._last_delegate = (norm_task, now)
+            self._active_delegate = norm_task
+            turn_delegates.add(norm_task)
             watcher = asyncio.create_task(self._watch_delegate(t["task_id"], t.get("list")))
             self.tasks.add(watcher)
             watcher.add_done_callback(self.tasks.discard)
@@ -1184,37 +1250,40 @@ class LiveAgent:
         cancelled (Live closed, its tools stopped), it stops them too."""
         s = self.s
         job = s.job
-        if not listed:
-            if job is not None:
-                await asyncio.gather(job, return_exceptions=True)  # a cancel here cancels the job
-            d = s.describe(s.tasks.get(task_id))
-            note = (d.get("notes") or [""])[-1]
-            await self.backend.send_text(
-                f"[Freefall note] Delegated task #{task_id} ended ({d['state']}): {note}"[:500]
-            )
-            return
-        runner = s.list_job
         try:
-            if runner is not None:
-                await asyncio.shield(runner)
-        except asyncio.CancelledError:
-            # The list first (so no next task starts), then the task it runs:
-            # every task of it ends stopped, as for a single delegated task.
-            if runner is not None and not runner.done():
-                runner.cancel()
-            if s.list_job is runner and s.job is not None and not s.job.done():
-                s.job.cancel()
-            raise
-        except Exception:
-            pass  # the list reports its own failure
-        parts = []
-        for tid in listed:
-            if (t := s.tasks.get(tid)) is None:
-                continue
-            d = s.describe(t)
-            note = (d.get("notes") or [""])[-1]
-            parts.append(f"#{tid} {d['state']}" + (f": {note}" if note else ""))
-        await self.backend.send_text(("[Freefall note] Delegated task list ended. " + "; ".join(parts))[:500])
+            if not listed:
+                if job is not None:
+                    await asyncio.gather(job, return_exceptions=True)  # a cancel here cancels the job
+                d = s.describe(s.tasks.get(task_id))
+                note = (d.get("notes") or [""])[-1]
+                await self.backend.send_text(
+                    f"[Freefall note] Delegated task #{task_id} ended ({d['state']}): {note}"[:500]
+                )
+                return
+            runner = s.list_job
+            try:
+                if runner is not None:
+                    await asyncio.shield(runner)
+            except asyncio.CancelledError:
+                # The list first (so no next task starts), then the task it runs:
+                # every task of it ends stopped, as for a single delegated task.
+                if runner is not None and not runner.done():
+                    runner.cancel()
+                if s.list_job is runner and s.job is not None and not s.job.done():
+                    s.job.cancel()
+                raise
+            except Exception:
+                pass  # the list reports its own failure
+            parts = []
+            for tid in listed:
+                if (t := s.tasks.get(tid)) is None:
+                    continue
+                d = s.describe(t)
+                note = (d.get("notes") or [""])[-1]
+                parts.append(f"#{tid} {d['state']}" + (f": {note}" if note else ""))
+            await self.backend.send_text(("[Freefall note] Delegated task list ended. " + "; ".join(parts))[:500])
+        finally:
+            self._active_delegate = ""
 
     # ----------------------------------------------------------------- report
     def summary(self) -> dict[str, Any]:

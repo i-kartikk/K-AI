@@ -1722,7 +1722,7 @@ class SessionBrain(Brain):
         if held:
             self._log("say_quiet", status=result.status, held=len(held), shown=len(shown))
 
-    async def raw(self, lines, untasked=True, *, frame=None, check=None):
+    async def raw(self, lines, untasked=True, *, frame=None, check=None, request=None):
         """Run command lines the caller wrote (MCP act, Live act, Insert,
         Instant) through the gate and the client. `untasked`: no task text
         stands behind them, so a pixel line on no known element asks when the
@@ -1769,6 +1769,9 @@ class SessionBrain(Brain):
         # No task text stands behind these lines (gate.assess, `untasked`);
         # cleared when the batch ends.
         self.gate.untasked = untasked
+        prev_request = self.gate.request
+        if request is not None:
+            self.gate.request = request
         # untasked=False is Instant: the user's own command at their pointer
         # (UNNAMED_POINT does not ask it); cleared when the batch ends.
         self._user_pointed = not untasked
@@ -1800,6 +1803,7 @@ class SessionBrain(Brain):
                 # back to Listening: never leave the mouse button down.
                 await self._let_go_bounded("direct commands ended")
                 self.gate.untasked = False
+                self.gate.request = prev_request
                 self._user_pointed = False
         return self.confirmed
 

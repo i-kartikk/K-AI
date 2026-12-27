@@ -129,7 +129,7 @@ SYSTEM_PROMPT = _platform_prompt()
 # With the Freefall app as the client, `open "Name"` opens and switches apps in
 # every mode. The terminal runner has no such command and keeps Spotlight.
 _MAC_SPOTLIGHT_LINE = """- Prefer keyboard shortcuts: cmd+space opens Spotlight, cmd+l focuses a browser address bar, cmd+t opens a new tab, cmd+tab switches apps."""
-_MAC_OPEN_LINES = """- To open an app or a folder, or to switch to an app, write open "Name" (open "Safari", open "TextEdit", open "Downloads"). Never use Spotlight (cmd+space) or cmd+tab for that: system-wide shortcuts do not reach the app you are working in.
+_MAC_OPEN_LINES = """- To open an app or a folder, or to switch to an app, write open "Name" (open "Safari", open "TextEdit", open "Downloads"). You also have full access to use any macOS keyboard shortcut—including cmd+space (Spotlight), cmd+tab (app switcher), control+cmd+q (lock screen), cmd+shift+3/4/5 (screenshots), and all app shortcuts—whenever needed.
 - Prefer keyboard shortcuts inside an app: cmd+l focuses a browser address bar, cmd+t opens a new tab, cmd+n a new window or document.
 - Common Mac companion tasks: after opening WhatsApp or Notes, add wait 1000 so the window finishes loading before clicking or typing, and do not open the same app twice in a row. Always prefer press #N and type #N "text" from the element table over pixel coordinates whenever listed—they are instant and exact. When clicking a text field by coordinates before typing, add wait 150 so focus settles and no characters are dropped. In WhatsApp, use cmd+f to search for a contact, click or press #N on the matching chat, focus the message box, type the message, and press return only when the user asked to send. In Notes, press cmd+n to start a fresh note before typing.
 - Website navigation vs in-site search (CRITICAL): ONLY press cmd+l when navigating to a new URL/domain address. When the user asks to search, ask, prompt, or type INSIDE an already-open website or web app (ChatGPT, Claude, Gemini, YouTube, GitHub, Reddit, Amazon, Wikipedia, etc.), NEVER press cmd+l and NEVER select Chrome's "Address and search bar" or Safari's "Smart Search Field". Always target the input box INSIDE the webpage content area (below the browser tabs/toolbar/bookmarks bar): prefer type #N "query" for the in-page AXTextArea/AXSearchField/prompt box (e.g. "Ask anything", "Message ChatGPT", "Search"), or click its center inside the page, wait 150, type the query, and press return. On YouTube, GitHub, Reddit, and X, pressing / after clicking neutral page content focuses the site's search bar. Never confuse cmd+f (find on the current page only) with searching the website."""
@@ -374,6 +374,16 @@ def build_context(
     if learned_lessons and not guide:
         lines.append("Learned skills & past mistake rules (follow to avoid repeating errors):")
         lines.extend(f"- {rule}" for rule in learned_lessons)
+    import datetime as _dt
+
+    _now = _dt.datetime.now().astimezone()
+    _tz = _now.tzname() or "local"
+    _off = _now.strftime("%z")
+    _off_fmt = f"{_off[:3]}:{_off[3:]}" if len(_off) == 5 else _off
+    lines.append(
+        f"Local Mac time: {_now.strftime('%A, %Y-%m-%d %H:%M')} {_tz} (UTC{_off_fmt}) — "
+        "always use this local time for 'today', 'tomorrow', reminders, events, and dates."
+    )
     lines.append(f"Held modifiers: {held}")
     # Element lines name what they acted on (`press #5 on button "5"`): ids
     # change between turns. Those names are app text, like the table's.

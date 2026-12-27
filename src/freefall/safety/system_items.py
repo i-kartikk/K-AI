@@ -102,7 +102,7 @@ _TITLES = {
         r"(?:.+ )?로그아웃",  # ko
     ],
     "lock": [
-        r"lock(?: (?:the )?(?:screen|computer|pc))?",
+        r"lock(?: (?:the |my )?(?:screen|computer|pc|mac|macbook|laptop))?",
         r"(?:bildschirm )?sperren",  # de
         r"verrouiller(?: l'ecran)?",  # fr
         r"bloquear(?: (?:la |a |o )?(?:pantalla|tela|ecra))?",  # es, pt

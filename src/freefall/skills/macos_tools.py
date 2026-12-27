@@ -127,6 +127,49 @@ def volume_mute(muted: bool = True) -> dict[str, Any]:
     return {"muted": muted}
 
 
+def volume_up(step: int = 10) -> dict[str, Any]:
+    """Increase Mac output volume by step (clamped to 0-100)."""
+    current = volume_get()
+    return volume_set(current + max(1, min(50, int(step))))
+
+
+def volume_down(step: int = 10) -> dict[str, Any]:
+    """Decrease Mac output volume by step (clamped to 0-100)."""
+    current = volume_get()
+    return volume_set(current - max(1, min(50, int(step))))
+
+
+_HOTKEY_CODES: dict[str, int] = {
+    "return": 36, "enter": 36, "tab": 48, "space": 49, "delete": 51, "backspace": 51,
+    "escape": 53, "esc": 53, "left": 123, "right": 124, "down": 125, "up": 126,
+    "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97,
+    "f7": 98, "f8": 100, "f9": 101, "f10": 109, "f11": 103, "f12": 111,
+}
+_HOTKEY_MODS: dict[str, str] = {
+    "cmd": "command down", "command": "command down", "super": "command down",
+    "ctrl": "control down", "control": "control down",
+    "opt": "option down", "option": "option down", "alt": "option down",
+    "shift": "shift down",
+}
+
+
+def hotkey_press(keys: list[str] | str) -> dict[str, Any]:
+    """Press any macOS keyboard shortcut (e.g. 'control+cmd+q', 'cmd+space', ['cmd', 'tab'])."""
+    parts = [p.strip().lower() for p in (keys.split("+") if isinstance(keys, str) else list(keys)) if p.strip()]
+    if not parts:
+        raise ValueError("hotkey_press needs at least one key")
+    mods = [_HOTKEY_MODS[p] for p in parts[:-1] if p in _HOTKEY_MODS]
+    main_key = parts[-1]
+    using = f" using {{{', '.join(mods)}}}" if mods else ""
+    if main_key in _HOTKEY_CODES:
+        script = f'tell application "System Events" to key code {_HOTKEY_CODES[main_key]}{using}'
+    else:
+        safe = main_key.replace("\\", "\\\\").replace('"', '\\"')
+        script = f'tell application "System Events" to keystroke "{safe}"{using}'
+    _osascript(script)
+    return {"pressed": "+".join(parts)}
+
+
 def file_search(query: str, folder: str | None = None, limit: int = 20) -> list[str]:
     if sys.platform != "darwin":
         return []
@@ -247,24 +290,34 @@ def calendar_list_today() -> list[str]:
     return [x.strip() for x in raw.split(",") if x.strip()]
 
 
+def screen_lock() -> dict[str, Any]:
+    """Lock the macOS screen using the standard Control+Cmd+Q shortcut."""
+    _osascript('tell application "System Events" to keystroke "q" using {command down, control down}')
+    return {"locked": True}
+
+
 def register_macos_tools(reg: ToolRegistry) -> None:
-    reg.register("app.open", "Open or focus a macOS application by name.", "app-control", app_open)
-    reg.register("app.quit", "Quit a macOS application by name.", "app-control", app_quit, requires_confirm=True)
-    reg.register("app.list", "List visible running macOS applications.", "app-control", app_list_running)
-    reg.register("window.list", "List window titles for an app or frontmost app.", "window-management", window_list)
-    reg.register("window.set_state", "Minimize, restore, or maximize a window.", "window-management", window_set_state)
-    reg.register("clipboard.get", "Read current macOS clipboard text.", "macos", clipboard_get)
-    reg.register("clipboard.set", "Copy text to the macOS clipboard.", "macos", clipboard_set)
-    reg.register("volume.get", "Read current system output volume (0-100).", "macos", volume_get)
-    reg.register("volume.set", "Set system output volume (0-100).", "macos", volume_set)
-    reg.register("volume.mute", "Mute or unmute system output audio.", "macos", volume_mute)
-    reg.register("file.search", "Search local files using macOS Spotlight (mdfind).", "file-management", file_search)
-    reg.register("file.create", "Create or write a UTF-8 file.", "file-management", file_create)
-    reg.register("file.read", "Read text from a local file.", "file-management", file_read)
-    reg.register("file.move", "Move or rename a local file or folder.", "file-management", file_move)
-    reg.register("file.delete", "Delete a local file or folder (requires confirmation).", "file-management", file_delete, requires_confirm=True)
-    reg.register("downloads.list", "List recent files in ~/Downloads.", "download-management", downloads_list)
-    reg.register("screen.capture", "Capture a screenshot to disk via macOS screencapture.", "screen-understanding", screenshot_capture)
+    reg.register("app.open", "Open or focus a macOS application by name.", "app-control", app_open, retries=0)
+    reg.register("app.quit", "Quit a macOS application by name.", "app-control", app_quit, requires_confirm=True, retries=0)
+    reg.register("app.list", "List visible running macOS applications.", "app-control", app_list_running, retries=1)
+    reg.register("window.list", "List window titles for an app or frontmost app.", "window-management", window_list, retries=1)
+    reg.register("window.set_state", "Minimize, restore, or maximize a window.", "window-management", window_set_state, retries=0)
+    reg.register("clipboard.get", "Read current macOS clipboard text.", "macos", clipboard_get, retries=1)
+    reg.register("clipboard.set", "Copy text to the macOS clipboard.", "macos", clipboard_set, retries=0)
+    reg.register("volume.get", "Read current system output volume (0-100).", "macos", volume_get, retries=1)
+    reg.register("volume.set", "Set system output volume (0-100).", "macos", volume_set, retries=0)
+    reg.register("volume.up", "Increase system output volume by a step (default 10%).", "macos", volume_up, retries=0)
+    reg.register("volume.down", "Decrease system output volume by a step (default 10%).", "macos", volume_down, retries=0)
+    reg.register("volume.mute", "Mute or unmute system output audio.", "macos", volume_mute, retries=0)
+    reg.register("hotkey.press", "Press any macOS keyboard shortcut chord (e.g. 'control+cmd+q', 'cmd+space', 'cmd+tab').", "computer-use", hotkey_press, retries=0)
+    reg.register("file.search", "Search local files using macOS Spotlight (mdfind).", "file-management", file_search, retries=1)
+    reg.register("file.create", "Create or write a UTF-8 file.", "file-management", file_create, retries=0)
+    reg.register("file.read", "Read text from a local file.", "file-management", file_read, retries=1)
+    reg.register("file.move", "Move or rename a local file or folder.", "file-management", file_move, retries=0)
+    reg.register("file.delete", "Delete a local file or folder (requires confirmation).", "file-management", file_delete, requires_confirm=True, retries=0)
+    reg.register("downloads.list", "List recent files in ~/Downloads.", "download-management", downloads_list, retries=1)
+    reg.register("screen.capture", "Capture a screenshot to disk via macOS screencapture.", "screen-understanding", screenshot_capture, retries=0)
+    reg.register("system.lock_screen", "Lock the Mac screen (Control+Cmd+Q; requires confirmation).", "app-control", screen_lock, requires_confirm=True, retries=0)
     reg.register("terminal.run", "Run a shell command with secret redaction & destructive-command guard (requires confirmation).", "terminal-control", terminal_run, requires_confirm=True, timeout_s=20.0, retries=0)
-    reg.register("mail.draft", "Create a Mail.app draft without sending.", "email-management", mail_draft)
-    reg.register("calendar.today", "List today's macOS Calendar events.", "calendar-management", calendar_list_today)
+    reg.register("mail.draft", "Create a Mail.app draft without sending.", "email-management", mail_draft, retries=0)
+    reg.register("calendar.today", "List today's macOS Calendar events.", "calendar-management", calendar_list_today, retries=1)

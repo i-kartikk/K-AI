@@ -33,5 +33,6 @@ cask "freefall" do
   caveats <<~EOS
     Freefall is not notarized yet. The first time you open it, macOS blocks it:
     open System Settings > Privacy & Security and click Open Anyway.
-  EOS
+  EOSyoutube.com
+  
 end

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as _dt
 import hashlib
 import shutil
 import socket
@@ -11,6 +12,24 @@ from pathlib import Path
 from typing import Any
 
 from .registry import ToolRegistry
+
+
+def system_time() -> dict[str, Any]:
+    """Return the Mac's current local date, time, weekday, and timezone."""
+    now = _dt.datetime.now().astimezone()
+    tz_name = now.tzname() or "local"
+    offset = now.strftime("%z")
+    utc_offset = f"{offset[:3]}:{offset[3:]}" if len(offset) == 5 else offset
+    return {
+        "iso": now.isoformat(timespec="seconds"),
+        "date": now.strftime("%Y-%m-%d"),
+        "time": now.strftime("%H:%M:%S"),
+        "time_12h": now.strftime("%I:%M %p").lstrip("0"),
+        "weekday": now.strftime("%A"),
+        "timezone": tz_name,
+        "utc_offset": utc_offset,
+        "formatted": f"{now.strftime('%A, %B %d, %Y')} at {now.strftime('%I:%M %p').lstrip('0')} {tz_name} (UTC{utc_offset})",
+    }
 
 
 def system_battery() -> dict[str, Any]:
@@ -130,6 +149,7 @@ def files_latest(query: str = "", folder: str | None = None, limit: int = 5) -> 
 
 
 def register_system_awareness_tools(reg: ToolRegistry) -> None:
+    reg.register("system.time", "Get the Mac's current local date, time, weekday, and timezone.", "computer-use", system_time, retries=1)
     reg.register("system.battery", "Check Mac battery percentage and charging state.", "screen-understanding", system_battery)
     reg.register("system.disk", "Check disk usage and free space.", "file-management", system_disk)
     reg.register("system.network", "Check whether internet connectivity is online or offline.", "computer-use", system_network)

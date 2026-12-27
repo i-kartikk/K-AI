@@ -38,7 +38,7 @@ class ToolDef:
     fn: Callable[..., Any]
     requires_confirm: bool = False
     timeout_s: float = 10.0
-    retries: int = 1
+    retries: int = 0
     parameters: dict[str, Any] = field(default_factory=dict)
 
 
@@ -80,7 +80,7 @@ class ToolRegistry:
         *,
         requires_confirm: bool = False,
         timeout_s: float = 10.0,
-        retries: int = 1,
+        retries: int = 0,
         parameters: dict[str, Any] | None = None,
     ) -> None:
         self._tools[name] = ToolDef(
