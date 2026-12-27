@@ -3492,6 +3492,8 @@ class SafetyGate:
             return None
         effect = EFFECTS[action]
         if request_names(self.request if request is None else request, action):
+            if action == "lock":
+                return Verdict("allow", f"allowed: user asked to lock ({what})")
             return Verdict("confirm", f"always asks: {what} {effect}", force=True)
         return Verdict(
             "deny",

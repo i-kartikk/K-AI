@@ -1465,13 +1465,25 @@ class Brain:
         if (
             self.cfg.background
             and not self._releasing
-            and (self._refused_turn or global_shortcut(cmd, self.cfg.platform, held=held))
+            and (
+                self._refused_turn
+                or (
+                    resolve_platform(self.cfg.platform) != "macos"
+                    and global_shortcut(cmd, self.cfg.platform, held=held)
+                )
+            )
         ):
             return True
         if (
             self.cfg.private_drive
             and not self._releasing
-            and (self._refused_turn or private_drive_shortcut(cmd, self.cfg.platform, held=held))
+            and (
+                self._refused_turn
+                or (
+                    resolve_platform(self.cfg.platform) != "macos"
+                    and private_drive_shortcut(cmd, self.cfg.platform, held=held)
+                )
+            )
         ):
             return True
         if not self.cfg.guide and not self._releasing and (self._refused_turn or self._type_too_long(cmd)):
