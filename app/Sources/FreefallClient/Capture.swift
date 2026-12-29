@@ -37,7 +37,7 @@ public struct CapturedFrame: Sendable {
 }
 
 public struct CaptureOptions: Sendable {
-    public var maxFPS: Double = 4
+    public var maxFPS: Double = 6
     public var maxEdge: Int = 1280
     public var jpegQuality: Double = 0.7
     /// Send at least one frame this often even when nothing changed (s).
@@ -246,7 +246,7 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         cfg.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(max(1, options.maxFPS.rounded())))
         cfg.pixelFormat = kCVPixelFormatType_32BGRA
         cfg.showsCursor = true
-        cfg.queueDepth = 3
+        cfg.queueDepth = 2
         return cfg
     }
 

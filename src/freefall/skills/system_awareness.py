@@ -149,6 +149,8 @@ def files_latest(query: str = "", folder: str | None = None, limit: int = 5) -> 
 
 
 def register_system_awareness_tools(reg: ToolRegistry) -> None:
+    from ..memory import forget_memory, list_memories, recall_memories, save_memory
+
     reg.register("system.time", "Get the Mac's current local date, time, weekday, and timezone.", "computer-use", system_time, retries=1)
     reg.register("system.battery", "Check Mac battery percentage and charging state.", "screen-understanding", system_battery)
     reg.register("system.disk", "Check disk usage and free space.", "file-management", system_disk)
@@ -156,3 +158,7 @@ def register_system_awareness_tools(reg: ToolRegistry) -> None:
     reg.register("system.displays", "List active monitors and their bounds.", "window-management", system_displays)
     reg.register("files.find_duplicates", "Find duplicate files (e.g. PDFs) by SHA-256 content hash.", "file-management", files_find_duplicates)
     reg.register("files.latest", "Find the most recently modified files matching an optional name query.", "download-management", files_latest)
+    reg.register("memory.save", "Persist a fact or note the user asked Kartik's AI to remember across restarts.", "memory-management", save_memory, retries=0)
+    reg.register("memory.recall", "Search saved user memories by keywords (or return recent memories).", "memory-management", recall_memories, retries=1)
+    reg.register("memory.list", "List all saved user memories.", "memory-management", list_memories, retries=1)
+    reg.register("memory.forget", "Delete a saved user memory by id or keyword.", "memory-management", forget_memory, retries=0)

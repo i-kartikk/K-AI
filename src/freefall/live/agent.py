@@ -187,6 +187,18 @@ TOOLS = [
             "required": ["op"],
         },
     ),
+    ToolSpec(
+        "memory",
+        "Persistent memory saved across Live off/on and app restarts. op: save (remember a fact), recall (search by keywords), list (show all), forget (delete by id or keyword).",
+        {
+            "type": "object",
+            "properties": {
+                "op": {"type": "string", "enum": ["save", "recall", "list", "forget"]},
+                "text": {"type": "string", "description": "Fact to save, keywords to recall, or id/keyword to forget."},
+            },
+            "required": ["op"],
+        },
+    ),
 ]
 
 _VERB = re.compile(r"^\s*(?:[-*•>]+\s*|\d+[.)]\s+|`+)?([A-Za-z_]+)\b")
@@ -346,9 +358,9 @@ class LiveAgent:
         *,
         crop_below: float = 0.3,
         keepalive_s: float = 60.0,
-        idle_gap_s: float = 1.5,
+        idle_gap_s: float = 1.0,
         busy_hold_s: float = 4.0,
-        burst_s: float = 2.0,
+        burst_s: float = 3.0,
         speak: bool = False,
     ):
         self.s = session
@@ -436,9 +448,11 @@ class LiveAgent:
 
     # ---------------------------------------------------------------- lifecycle
     async def start(self) -> None:
+        from ..memory import format_memories_for_prompt
         from ..skills.system_awareness import system_time
 
         local_now = system_time()
+        saved_mem = format_memories_for_prompt(limit=25)
         prompt = LIVE_PROMPT
         if self.speak:
             prompt = prompt.replace(_DEFAULT_TURN, _SPOKEN_TURN)
@@ -447,8 +461,15 @@ class LiveAgent:
             f"Current Mac local time: {local_now['formatted']}. "
             "Always interpret 'now', 'today', 'tomorrow', event times, reminders, and dates using the Mac's local time and timezone. "
             'If the user directly asks to lock their screen (e.g. "lock my screen" or "lock my Mac"), '
-            'do NOT refuse it up front—call act(["press control+cmd+q"]) so the confirmation gate can handle approval.'
+            'do NOT refuse it up front—call act(["press control+cmd+q"]) so the confirmation gate can handle approval. '
+            'Persistent Memory: whenever the user asks you to remember something, call memory(op="save", text="...") immediately. '
+            'Whenever the user asks what they told you to remember (even with keywords), call memory(op="recall", text="<keywords>") and answer directly from saved memories. '
+            'Wake word: the user may call you "Super" (or "Hey Super") to get your attention—always recognize "Super" as addressed to you and respond promptly. '
+            'Bilingual & precision rules: understand English, Hindi, and Hinglish commands naturally (e.g. "Chrome kholo", "awaaz badhao", "screen lock karo", "yaad rakho ..."). '
+            'Click accuracy: prefer AX element refs / find() / webpage DOM over guessing coordinates, never repeat a failed click blindly, and learn from errors by switching strategy (AX -> DOM -> shortcut).'
         )
+        if saved_mem:
+            prompt = f"{prompt}\n\nSaved user memories (persistent across restarts):\n{saved_mem}"
         await self.backend.connect(prompt, TOOLS)
         self.metrics.started_t = self.s.clock.now()
         self.loops = [
@@ -547,7 +568,12 @@ class LiveAgent:
         """Change-gated frames at <= the backend's fps (paced by activity);
         crops of small changes for backends that bill each image separately."""
         ring = self.s.ring
-        last_seq, last_sent, prev = 0, -1e9, None
+        last_seq, last_sent, prev, prev_jpeg = 0, -1e9, None, None
+        def _decode_and_diff(prev_img: Image.Image | None, raw_jpeg: bytes):
+            with Image.open(BytesIO(raw_jpeg)) as im:
+                cur = im.convert("RGB")
+            return cur, diff_box(prev_img, cur)
+
         while True:
             f = await ring.wait_for(lambda f, after=last_seq: f.seq > after, timeout=5)
             if f is None:
@@ -559,20 +585,23 @@ class LiveAgent:
                 if f is not None and prev is not None and idle > self.keepalive_s and not held:
                     await self.backend.send_frame(f)  # keeps the 120 s idle timer away
                 continue
-            # Wait out the gap, but wake early when the user starts talking.
+            # Wait out the gap, waking promptly when the user speaks or acts.
             while (wait := self.frame_gap() - (time.monotonic() - last_sent)) > 0:
-                await asyncio.sleep(min(wait, 0.1))
+                await asyncio.sleep(min(wait, 0.04))
             f = ring.newest()
             last_seq = f.seq
             if self.frame_held(f):
                 self.metrics.frames_skipped += 1
                 continue
+            # Fast path: skip JPEG decoding entirely when bytes are unchanged.
+            if prev_jpeg is not None and f.jpeg == prev_jpeg:
+                self.metrics.frames_skipped += 1
+                continue
             try:
-                with Image.open(BytesIO(f.jpeg)) as im:
-                    img = im.convert("RGB")
+                # Decode & diff off the event loop so voice/audio/tools never lag.
+                img, (frac, box) = await asyncio.to_thread(_decode_and_diff, prev, f.jpeg)
             except Exception:
                 continue
-            frac, box = diff_box(prev, img)
             if box is None:
                 self.metrics.frames_skipped += 1
                 continue
@@ -591,6 +620,7 @@ class LiveAgent:
                 self.metrics.frames_sent += 1
                 last_sent = time.monotonic()
                 prev = img
+                prev_jpeg = f.jpeg
 
     def _crop(self, f: Frame, img: Image.Image, box) -> tuple[Frame, str]:
         x0, y0, x1, y1 = box
@@ -741,6 +771,15 @@ class LiveAgent:
                 # Record the user's latest own words so SafetyGate.system_check
                 # knows when an action like "lock my screen" was explicitly asked.
                 self._last_user_request = ev.text.strip()
+                # Auto-persist explicit "remember ..." requests so they survive
+                # even if Live mode closes before the model invokes memory().
+                try:
+                    from ..memory import extract_remember_text, save_memory
+
+                    if mem_fact := extract_remember_text(ev.text):
+                        save_memory(mem_fact, source="live")
+                except Exception:
+                    pass
                 # A genuinely new final user utterance starts a fresh command turn
                 # so deliberate repeats are allowed, while accidental retries
                 # inside the same command turn never duplicate actions.
@@ -920,6 +959,7 @@ class LiveAgent:
             "say": self.tool_say,
             "task": self.tool_task,
             "draw": self.tool_draw,
+            "memory": self.tool_memory,
         }.get(ev.name)
         try:
             refused = await self._wait_verdict(ev, due or [])
@@ -1198,6 +1238,27 @@ class LiveAgent:
         self.echo.note(text[:300], self.s.clock.now(), played=self.speak)
         await self.s.emit("say", text=text[:300])
         return {"ok": True}
+
+    async def tool_memory(self, op: str = "recall", text: str = "") -> dict:
+        from ..memory import forget_memory, list_memories, recall_memories, save_memory
+
+        action = (op or "recall").strip().lower()
+        if action == "save":
+            if not text.strip():
+                return {"ok": False, "error": "memory save needs text"}
+            entry = save_memory(text, source="live")
+            return {"ok": True, "saved": entry}
+        if action == "list":
+            items = list_memories(limit=50)
+            return {"ok": True, "count": len(items), "memories": items}
+        if action == "forget":
+            if not text.strip():
+                return {"ok": False, "error": "memory forget needs an id or keyword"}
+            res = forget_memory(text)
+            return {"ok": True, **res}
+        # Default: recall by keywords (or most recent when text is empty).
+        matches = recall_memories(text, limit=8)
+        return {"ok": True, "count": len(matches), "memories": matches}
 
     async def tool_task(self, op: str = "status", text: str = "") -> dict:
         s = self.s

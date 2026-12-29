@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 WAKE_PHRASE_RE = re.compile(
-    r"\b(?:(?:hey|hi|ok|okay)\s+)?(?:kartik(?:'s)?\s+ai|case[\s-]+ai|freefall)\b",
+    r"\b(?:(?:hey|hi|ok|okay)\s+)?(?:super|kartik(?:'s)?\s+ai|case[\s-]+ai|freefall)\b",
     re.IGNORECASE,
 )
 

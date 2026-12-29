@@ -374,6 +374,15 @@ def build_context(
     if learned_lessons and not guide:
         lines.append("Learned skills & past mistake rules (follow to avoid repeating errors):")
         lines.extend(f"- {rule}" for rule in learned_lessons)
+    try:
+        from ..memory import format_memories_for_prompt
+
+        saved_mem = format_memories_for_prompt(query=task, limit=8)
+        if saved_mem:
+            lines.append("Saved user memories matching this task (persistent across restarts):")
+            lines.append(saved_mem)
+    except Exception:
+        pass
     import datetime as _dt
 
     _now = _dt.datetime.now().astimezone()

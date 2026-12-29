@@ -19,3 +19,8 @@ build/
 dist/
 .pytest_cache/
 *.sqlite
+# Local-only user memory & state (never commit or push to GitHub)
+user_memories.json
+memory.json
+lessons.json
+checkpoints.json

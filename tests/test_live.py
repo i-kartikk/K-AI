@@ -336,7 +336,7 @@ def test_openai_session_update_has_tools_and_vad():
     from freefall.live import TOOLS
 
     s = b.session_update("sys", TOOLS)["session"]
-    assert {t["name"] for t in s["tools"]} == {"act", "find", "check", "say", "task", "draw"}
+    assert {t["name"] for t in s["tools"]} == {"act", "find", "check", "say", "task", "draw", "memory"}
     assert s["audio"]["input"]["turn_detection"]["interrupt_response"] is True
     assert b.prefers_crops and b.max_fps <= 1
 
@@ -740,7 +740,7 @@ def test_frame_pacing_fast_when_speaking_slow_when_idle():
         return idle, talking
 
     idle, talking = asyncio.run(run())
-    assert idle == 1.5 and talking == 1.0
+    assert idle == 1.0 and talking == 1.0
 
 
 def test_live_warns_once_per_audio_backlog_and_keeps_listening():

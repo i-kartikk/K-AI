@@ -95,10 +95,22 @@ class AutonomousAgent:
             self._checkpoints.pop(self._norm_key(instruction), None)
 
     def plan(self, instruction: str) -> tuple[str, SkillSpec | None, list[AgentStep]]:
-        text = instruction.strip()
+        from .bilingual import normalize_bilingual_command
+
+        text = normalize_bilingual_command(instruction)
         low = text.lower()
         skill = self.loader.match(text)
         steps: list[AgentStep] = []
+
+        from ..memory import extract_recall_query, extract_remember_text
+
+        if mem_fact := extract_remember_text(text):
+            steps.append(AgentStep(1, f"Save memory: {mem_fact!r}", "memory.save", {"text": mem_fact, "source": "command"}))
+            return "memory_save", skill, steps
+
+        if (mem_query := extract_recall_query(text)) is not None:
+            steps.append(AgentStep(1, f"Recall memories for {mem_query!r}", "memory.recall", {"query": mem_query}))
+            return "memory_recall", skill, steps
 
         if m := re.search(r"search\s+(?:google\s+for|for|youtube\s+for|github\s+for)?\s*(.+)", text, re.I):
             engine = "youtube" if "youtube" in low else ("github" if "github" in low else "google")

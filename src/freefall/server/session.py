@@ -1551,6 +1551,14 @@ class Session:
         self.idle()
         if not text.strip():
             raise ValueError("empty task")
+        if user:
+            try:
+                from ..memory import extract_remember_text, save_memory
+
+                if mem_fact := extract_remember_text(text):
+                    save_memory(mem_fact, source="task")
+            except Exception:
+                pass
         if key is None and (listed := queue.split(text)) is not None:
             if not listed.items:
                 raise ValueError(queue.ALL_CHECKED)

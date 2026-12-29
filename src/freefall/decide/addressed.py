@@ -49,7 +49,7 @@ NAMED_PERSON = 0.1
 
 # The product's name: "freefall, what is this", "hey freefall, open my mail",
 # and user wake phrase "hey case ai, ...".
-WAKE_WORDS = frozenset({"freefall"})
+WAKE_WORDS = frozenset({"freefall", "super"})
 WAKE_PHRASES = (("case", "ai"), ("kartik's", "ai"), ("kartik", "ai"))
 
 # Greetings before the wake word ("hola freefall, pon música").

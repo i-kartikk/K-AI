@@ -64,7 +64,7 @@ _CLIENT_FOLDERS = frozenset(
     "home|home folder|desktop|documents|downloads|pictures|music|movies|public|applications".split("|")
 )
 _POLITE = re.compile(
-    r"^(?:please\s+|hey\s+(?:kartik(?:'s)?\s+ai|freefall|case[\s-]+ai)[,\s]+|(?:kartik(?:'s)?\s+ai|freefall|case[\s-]+ai)[,\s]+|can you\s+|could you\s+)+",
+    r"^(?:please\s+|hey\s+(?:super|kartik(?:'s)?\s+ai|freefall|case[\s-]+ai)[,\s]+|(?:super|kartik(?:'s)?\s+ai|freefall|case[\s-]+ai)[,\s]+|can you\s+|could you\s+)+",
     re.I,
 )
 # For trailing words (also app, folder and key below), match only the last

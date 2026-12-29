@@ -25,6 +25,7 @@ EXPECTED_SKILLS = {
     "download-management",
     "application-testing",
     "security-guard",
+    "bilingual-voice-and-precision",
 }
 
 
